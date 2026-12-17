@@ -4,7 +4,7 @@ reference <- function() starcat_reference(fx("py.starcat_consensus_spectra_norma
 
 test_that("usages and scores are those of starCAT", {
   skip_if_not_installed("yaml")
-  fit <- starcat(query(), reference(), scores = fx("scores.yaml"), threads = 2, verbose = FALSE)
+  fit <- starcat(query(), reference(), method = "mu", scores = fx("scores.yaml"), threads = 2, verbose = FALSE)
   py <- t(cNMFx:::read_spectra(fx("query.usage.txt")))
   expect_equal(fit$usage, t(t(py)), tolerance = 1e-4)
   expect_equal(unname(rowSums(fit$usage_norm)), rep(1, 40))
@@ -25,7 +25,8 @@ test_that("the exact solution is optimal and does not depend on threads", {
   ref <- reference()
   a <- starcat(query(), ref, method = "nnls", threads = 1, verbose = FALSE)
   expect_identical(a, starcat(query(), ref, method = "nnls", threads = 3, verbose = FALSE))
-  expect_identical(starcat(query(), ref, threads = 1, verbose = FALSE), starcat(query(), ref, threads = 3, verbose = FALSE))
+  expect_identical(starcat(query(), ref, method = "mu", threads = 1, verbose = FALSE),
+                   starcat(query(), ref, method = "mu", threads = 3, verbose = FALSE))
   X <- query()[a$genes, ]
   X <- X / apply(X, 1, function(v) sqrt(mean((v - mean(v))^2)))
   H <- ref$spectra[a$genes, ]
@@ -33,6 +34,32 @@ test_that("the exact solution is optimal and does not depend on threads", {
   scale <- max(abs(crossprod(H, X)))
   expect_lt(max(abs(g[t(a$usage) > 0])), 1e-6 * scale)
   expect_gt(min(g), -1e-6 * scale)
+})
+
+test_that("a program with huge values does not disturb the exact usages of the others", {
+  s <- simulate_counts(k = 6, genes = 300, cells = 120)
+  H <- s$programs / rowMeans(s$programs)
+  dimnames(H) <- list(rownames(s$counts), paste0("p", 1:6))
+  big <- H
+  big[, 6] <- H[, 6] * 1e4
+  share <- function(H, m) {
+    u <- starcat(s$counts, H, method = m, threads = 1, verbose = FALSE)$usage[, 1:5]
+    u / rowSums(u)
+  }
+  exact <- share(H, "nnls")
+  expect_equal(share(big, "nnls"), exact, tolerance = 1e-6)
+  # The updates of "mu" stop too early with such a program
+  expect_gt(mean(abs(share(big, "mu") - exact)), 2 * mean(abs(share(H, "mu") - exact)))
+})
+
+test_that("scores with cut-offs ask for the usages they were made for", {
+  skip_if_not_installed("yaml")
+  expect_warning(a <- starcat(query(), reference(), method = "nnls", scores = fx("scores.yaml"), verbose = FALSE),
+                 "cut-offs of high were set")
+  expect_true(is.logical(a$scores$high))
+  expect_silent(b <- starcat(query(), reference(), scores = fx("scores.yaml"), verbose = FALSE))
+  expect_identical(b$method, "mu")
+  expect_silent(starcat(query(), reference(), method = "nnls", verbose = FALSE))
 })
 
 test_that("all kinds of references work", {

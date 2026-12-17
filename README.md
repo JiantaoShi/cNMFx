@@ -20,7 +20,7 @@ The methods are those of the Python packages [cNMF](https://github.com/dylkot/cN
 remotes::install_github("JiantaoShi/cNMFx")
 ```
 
-Add `@v0.2.0` to the name for this release instead of the current state of the repository. A C compiler is needed. Reading `.h5ad` files needs the Bioconductor package `rhdf5`, and starCAT score files need `yaml`.
+Add `@v0.2.1` to the name for this release instead of the current state of the repository. A C compiler is needed. Reading `.h5ad` files needs the Bioconductor package `rhdf5`, and starCAT score files need `yaml`.
 
 ## Programs of one dataset
 
@@ -90,7 +90,7 @@ Give raw counts of all genes, and keep the cells you want to compare in one quer
 | `sweeps` | 1 | `1` repeats the solution path of the Python version. Larger values need fewer iterations, but each one costs more, and the solutions differ slightly. In our tests `5` was not faster overall. |
 | `tol` | 1e-4 | Same rule as scikit-learn. A looser value is faster, but unconverged replicates are scattered and a strict `density_threshold` then removes them, sometimes with whole programs. |
 | `density_threshold` | 0.5 | Spectra farther than this from their neighbours are dropped. Look at `plot_clustergram()` before choosing a stricter value. |
-| `method` in `starcat()` | `"mu"` | The updates of the Python version, which stop early. `"nnls"` is the exact solution. In a test that split the counts of T cells in two halves, it predicted the other half hardly better (error 0.9080 instead of 0.9085 with 223 cGEPs), and the usages of the two halves agreed less (median r 0.21 instead of 0.36). |
+| `method` in `starcat()` | `"mu"` | The updates of the Python version, which stop early. One program with very large values makes them stop too early for all programs (20 instead of 60 iterations with a few programs left over from antibody tags), so remove such programs first. `"nnls"` is the exact solution and not affected, but noisier. Between two halves of the same counts, the sample means of a program correlated with a median r of 0.76 to 0.88 instead of 0.94 to 0.97, in three comparisons with 112 to 219 cGEPs. It predicted the other half hardly better (error 0.9080 instead of 0.9085, T cells, 223 cGEPs). |
 | `threads` | half of the cores | Or the cores of the Slurm job, or `options(cNMFx.threads = )`. |
 
 ## Differences from the Python versions

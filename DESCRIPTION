@@ -1,6 +1,6 @@
 Package: cNMFx
 Title: Fast Consensus Non-Negative Matrix Factorization for Single-Cell Data
-Version: 0.2.0
+Version: 0.2.1
 Authors@R: c(
     person("Jiantao", "Shi", role = c("aut", "cre"), email = "jtshi@cmpt.ac.cn"),
     person("Dylan", "Kotliar", role = "cph",

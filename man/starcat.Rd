@@ -54,14 +54,20 @@ weights of the programs that fit each cell best. Because of this scaling the
 query should hold the mixture of cells you want to compare. Do not run
 different groups of cells separately.
 
-\code{method = "mu"} repeats the multiplicative updates of the Python starCAT and
-gives the same usages. They stop early, usually after 20 to 60 iterations,
-when the error of the whole query hardly improves. \code{method = "nnls"} solves the
-least squares problem exactly, which sets most usages to 0. When we split the
-counts of T cells in two halves, the exact solution predicted the other half
-hardly better, and its usages agreed less between the halves, above all with
-many similar programs. The thresholds of published scores also assume
-\code{"mu"}.
+\code{method = "mu"}, the default, repeats the multiplicative updates of the Python
+starCAT and gives the same usages. They stop early, usually after 20 to 60
+iterations, when the error of the whole query hardly improves compared with
+the error at the start. This smooths the usages, so they agree better between
+two halves of the same counts than the exact solution does. But a program with
+very large values, such as one left over from antibody tags, inflates the error
+at the start, and the updates then stop too early for all programs. Remove such
+programs from the reference first.
+
+\code{method = "nnls"} solves the least squares problem exactly. Every cell is
+solved on its own, and the scale of a program does not affect the others. Most
+usages become 0, and they are noisier, above all with many similar programs.
+The thresholds and labels of published scores were set for \code{"mu"}; with
+\code{"nnls"} there is a warning when such scores are returned.
 }
 \references{
 Kotliar D, et al. Reproducible single-cell annotation of programs
