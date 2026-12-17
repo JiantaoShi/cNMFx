@@ -20,7 +20,7 @@ The methods are those of the Python packages [cNMF](https://github.com/dylkot/cN
 remotes::install_github("JiantaoShi/cNMFx")
 ```
 
-While the repository is private, set a GitHub token first (`Sys.setenv(GITHUB_PAT = "...")`), or clone it and run `R CMD INSTALL cNMFx`. A C compiler is needed. Reading `.h5ad` files needs the Bioconductor package `rhdf5`, and starCAT score files need `yaml`.
+Add `@v0.2.0` to the name for this release instead of the current state of the repository. A C compiler is needed. Reading `.h5ad` files needs the Bioconductor package `rhdf5`, and starCAT score files need `yaml`.
 
 ## Programs of one dataset
 
@@ -138,3 +138,7 @@ Please cite the original methods:
 
 - Kotliar D, Veres A, Nagy MA, et al. Identifying gene expression programs of cell-type identity and cellular activity with single-cell RNA-Seq. *eLife* 2019;8:e43803.
 - For merging and projection: Kotliar D, et al. Reproducible single-cell annotation of programs underlying T cell subsets, activation states and functions. *Nature Methods* 2025;22:1964-1980.
+
+## License
+
+GPL-3, see [LICENSE.md](LICENSE.md). cNMF and starCAT, whose methods are reimplemented here, are distributed under the MIT License. The coefficients of the TCAT.V1 lineage classifier are distributed under CC BY 4.0. Their notices are in [inst/COPYRIGHTS](inst/COPYRIGHTS).

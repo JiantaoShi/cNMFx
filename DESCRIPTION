@@ -14,7 +14,7 @@ Description: Finds gene expression programs in single-cell RNA-seq data and
     C and runs on many threads with one shared copy of the data. Given the same
     seed it follows the same solution path as the Python package, and it reads
     and writes the same result files.
-License: MIT + file LICENSE
+License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
 Imports:
