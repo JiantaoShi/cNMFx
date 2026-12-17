@@ -1,0 +1,6 @@
+^\.git$
+^\.Rproj\.user$
+^.*\.Rproj$
+^README\.md$
+^dev$
+^\.DS_Store$

@@ -1,0 +1,36 @@
+Package: cNMFx
+Title: Fast Consensus Non-Negative Matrix Factorization for Single-Cell Data
+Version: 0.1.0
+Authors@R: c(
+    person("Jiantao", "Shi", role = c("aut", "cre"), email = "jtshi@cmpt.ac.cn"),
+    person("Dylan", "Kotliar", role = "cph",
+           comment = "Author of cNMF, whose workflow this package reimplements"))
+Description: An R implementation of consensus non-negative matrix factorization
+    (cNMF; Kotliar et al. 2019, <doi:10.7554/eLife.43803>), which finds gene
+    expression programs and their usage in single-cell RNA-seq data. The
+    factorization is written in C: it uses single precision, picks the best
+    vector instructions at run time, and runs the random starts in parallel on
+    one shared copy of the data. Given the same seed it follows the same
+    solution path as the Python package, and it writes the same result files.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.0.0)
+Imports:
+    graphics,
+    grDevices,
+    Matrix,
+    methods,
+    parallel,
+    stats,
+    utils
+Suggests:
+    rhdf5,
+    SeuratObject,
+    SingleCellExperiment,
+    SummarizedExperiment,
+    testthat (>= 3.0.0)
+URL: https://github.com/JiantaoShi/cNMFx
+BugReports: https://github.com/JiantaoShi/cNMFx/issues
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.0.0
