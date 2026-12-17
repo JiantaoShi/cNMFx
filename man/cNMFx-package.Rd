@@ -6,14 +6,24 @@
 \alias{cNMFx-package}
 \title{cNMFx: fast consensus NMF for single-cell data}
 \description{
-The usual order of calls is \code{\link[=cnmf_prepare]{cnmf_prepare()}}, \code{\link[=cnmf_factorize]{cnmf_factorize()}},
-\code{\link[=cnmf_k_selection]{cnmf_k_selection()}} when several numbers of programs were run,
-\code{\link[=cnmf_consensus]{cnmf_consensus()}} and \code{\link[=cnmf_write]{cnmf_write()}}. \code{\link[=cnmf]{cnmf()}} runs them all for one \code{k}.
+To find programs in one dataset, call \code{\link[=cnmf_prepare]{cnmf_prepare()}}, \code{\link[=cnmf_factorize]{cnmf_factorize()}},
+\code{\link[=cnmf_k_selection]{cnmf_k_selection()}} when several numbers of programs were run, and
+\code{\link[=cnmf_consensus]{cnmf_consensus()}}. \code{\link[=cnmf]{cnmf()}} runs them all for one \code{k}.
+}
+\details{
+\code{\link[=cnmf_merge]{cnmf_merge()}} combines the programs of several datasets into consensus
+programs (cGEPs), and \code{\link[=starcat]{starcat()}} infers the usages of known programs in new
+data. \code{\link[=cnmf_write]{cnmf_write()}} and \code{\link[=cnmf_read]{cnmf_read()}} exchange results with the Python
+versions.
 }
 \references{
 Kotliar D, et al. Identifying gene expression programs of
 cell-type identity and cellular activity with single-cell RNA-Seq.
-eLife 2019;8:e43803.
+eLife 2019;8:e43803. \doi{10.7554/eLife.43803}
+
+Kotliar D, et al. Reproducible single-cell annotation of programs underlying
+T cell subsets, activation states and functions. Nature Methods
+2025;22:1964-1980. \doi{10.1038/s41592-025-02793-1}
 }
 \seealso{
 Useful links:
@@ -33,7 +43,7 @@ Authors:
 
 Other contributors:
 \itemize{
-  \item Dylan Kotliar (Author of cNMF, whose workflow this package reimplements) [copyright holder]
+  \item Dylan Kotliar (Author of cNMF and starCAT, whose methods this package reimplements) [copyright holder]
 }
 
 }

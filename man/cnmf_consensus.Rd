@@ -55,6 +55,8 @@ programs; use these to find marker genes}
 \item{density, cluster}{local density and cluster of every replicate
 spectrum; \code{cluster} is \code{NA} for dropped spectra}
 \item{silhouette}{mean silhouette width of the kept spectra}
+\item{genes, tpm_stats}{the selected genes, and the mean and standard
+deviation of all genes in TPM; used by \code{\link[=cnmf_merge]{cnmf_merge()}}}
 }
 }
 \description{

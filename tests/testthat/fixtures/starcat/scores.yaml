@@ -1,0 +1,14 @@
+scores:
+  continuous:
+    - name: sum
+      normalization: normalized
+      columns: [cGEP1, cGEP2]
+    - name: weighted
+      normalization: raw
+      columns: [cGEP1, cGEP3]
+      weights: [1, 0.5]
+  discrete:
+    - name: high
+      normalization: normalized
+      columns: [cGEP2]
+      threshold: 0.2

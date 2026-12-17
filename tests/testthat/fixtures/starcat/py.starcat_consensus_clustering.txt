@@ -1,0 +1,9 @@
+	A	B	C
+cGEP1	A:2	B:3	
+cGEP2		B:1	C:3
+cGEP3	A:3	B:2	
+cGEP4	A:1		
+cGEP5	A:4		
+cGEP6			C:1
+cGEP7			C:2
+cGEP8			C:4

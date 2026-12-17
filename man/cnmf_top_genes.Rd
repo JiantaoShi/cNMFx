@@ -4,16 +4,21 @@
 \alias{cnmf_top_genes}
 \title{Marker genes of each program}
 \usage{
-cnmf_top_genes(res, n = 100)
+cnmf_top_genes(res, n = 100, min_fraction = 0.5)
 }
 \arguments{
-\item{res}{Object from \code{\link[=cnmf_consensus]{cnmf_consensus()}}.}
+\item{res}{Object from \code{\link[=cnmf_consensus]{cnmf_consensus()}} or \code{\link[=cnmf_merge]{cnmf_merge()}}.}
 
 \item{n}{Number of genes per program.}
+
+\item{min_fraction}{For merged programs: use only genes that were measured in
+at least this fraction of the datasets that contribute to the program.}
 }
 \value{
 A character matrix with one program per column, best gene first.
 }
 \description{
-Marker genes of each program
+Ranks genes by their score. For merged programs, the score of a gene is an
+average over the datasets that measured it, so a gene found in a single
+dataset could lead the list; \code{min_fraction} prevents this.
 }

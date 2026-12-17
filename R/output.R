@@ -1,39 +1,95 @@
-#' Write results in the file format of cNMF
+#' Write results in the file formats of cNMF and starCAT
 #'
-#' Writes the same tab-separated files, with the same names and layout, as the
-#' `consensus` step of the Python cNMF, so that tools such as starCAT can read
-#' them. Existing files with these names are overwritten.
+#' Writes tab-separated files with the same names and layout as the Python
+#' versions: those of the `consensus` step of cNMF, of the consensus reference of
+#' starCAT, or of a starCAT run. Existing files with these names are overwritten.
 #'
-#' @param res Object from [cnmf_consensus()].
+#' For a cNMF result, `name.tpm_stats.txt` is written in addition, which
+#' [cnmf_read()] needs. For merged programs, the files with `filtered` in their
+#' name hold the cGEPs found in more than one dataset; the unfiltered spectra
+#' exist only with `cnmf_merge(singletons = TRUE)`.
+#'
+#' @param x Object from [cnmf_consensus()], [cnmf_merge()] or [starcat()].
 #' @param dir Output directory; created if needed.
-#' @param name Name of the analysis. Files go to `dir/name/`.
+#' @param name Name of the analysis. Files go to `dir/name/` for a cNMF result,
+#'   and to `dir/name.*` otherwise.
 #' @return The paths of the files, invisibly.
 #' @export
-cnmf_write <- function(res, dir, name) {
-  if (!inherits(res, "cnmfx_consensus")) stop("`res` must come from cnmf_consensus()", call. = FALSE)
-  out <- file.path(dir, name)
-  dir.create(out, recursive = TRUE, showWarnings = FALSE)
-  if (!dir.exists(out)) stop("cannot create ", out, call. = FALSE)
-  # Python writes 0.1 as "0_1" and 2.0 as "2_0"
-  dt <- format(res$density_threshold, digits = 15, trim = TRUE)
-  if (!grepl(".", dt, fixed = TRUE)) dt <- paste0(dt, ".0")
-  tag <- sprintf("k_%d.dt_%s", res$k, gsub(".", "_", dt, fixed = TRUE))
+cnmf_write <- function(x, dir, name) UseMethod("cnmf_write")
+
+#' @export
+cnmf_write.default <- function(x, dir, name)
+  stop("`x` must come from cnmf_consensus(), cnmf_merge() or starcat()", call. = FALSE)
+
+#' @export
+cnmf_write.cnmfx_consensus <- function(x, dir, name) {
+  out <- make_dir(file.path(dir, name))
+  tag <- sprintf("k_%d.dt_%s", x$k, threshold_tag(x$density_threshold))
   path <- function(what) file.path(out, paste0(name, ".", what, ".txt"))
   files <- c(usages = path(paste0("usages.", tag, ".consensus")),
              spectra = path(paste0("spectra.", tag, ".consensus")),
              gene_spectra_score = path(paste0("gene_spectra_score.", tag)),
              gene_spectra_tpm = path(paste0("gene_spectra_tpm.", tag)),
              starcat_spectra = path(paste0("starcat_spectra.", tag)),
-             genes = path("overdispersed_genes"))
-  put <- function(m, f) utils::write.table(m, f, sep = "\t", quote = FALSE, col.names = NA)
-  put(res$usage, files[["usages"]])
-  put(t(res$spectra), files[["spectra"]])
-  put(t(res$spectra_score), files[["gene_spectra_score"]])
-  put(t(res$spectra_tpm), files[["gene_spectra_tpm"]])
-  put(t(res$starcat), files[["starcat_spectra"]])
-  writeLines(rownames(res$spectra), files[["genes"]])
+             genes = path("overdispersed_genes"), tpm_stats = path("tpm_stats"))
+  put_table(x$usage, files[["usages"]])
+  put_table(t(x$spectra), files[["spectra"]])
+  put_table(t(x$spectra_score), files[["gene_spectra_score"]])
+  put_table(t(x$spectra_tpm), files[["gene_spectra_tpm"]])
+  put_table(t(x$starcat), files[["starcat_spectra"]])
+  writeLines(x$genes, files[["genes"]])
+  put_table(as.matrix(x$tpm_stats[c("mean", "sd")]), files[["tpm_stats"]])
   invisible(files)
 }
+
+#' @export
+cnmf_write.cnmfx_reference <- function(x, dir, name) {
+  make_dir(dir)
+  path <- function(what) file.path(dir, paste0(name, ".", what, ".txt"))
+  multi <- rowSums(!is.na(x$members)) > 1
+  files <- c(members = path("starcat_consensus_clustering"),
+             members_filtered = path("starcat_consensus_clustering.filtered"),
+             genes = path("starcat_overdispersed_genes_union"), support = path("cgep_support"))
+  put_table(x$members, files[["members"]])
+  put_table(x$members[multi, , drop = FALSE], files[["members_filtered"]])
+  writeLines(rownames(x$starcat), files[["genes"]])
+  put_table(x$support, files[["support"]])
+  what <- c(starcat = "starcat_consensus_spectra_normalized", starcat_all = "starcat_consensus_spectra_normalized_allgenes",
+            spectra_score = "starcat_consensus_spectra_score")
+  for (w in names(what)) {
+    m <- t(x[[w]])
+    two <- rownames(m) %in% rownames(x$members)[multi]
+    files[[paste0(w, "_filtered")]] <- path(paste0(what[[w]], ".filtered"))
+    put_table(m[two, , drop = FALSE], files[[paste0(w, "_filtered")]])
+    if (all(two)) next
+    files[[w]] <- path(what[[w]])
+    put_table(m, files[[w]])
+  }
+  invisible(files)
+}
+
+#' @export
+cnmf_write.starcat <- function(x, dir, name) {
+  make_dir(dir)
+  files <- c(usage_norm = file.path(dir, paste0(name, ".rf_usage_normalized.txt")))
+  put_table(x$usage_norm, files[["usage_norm"]])
+  if (!is.null(x$scores)) {
+    s <- x$scores
+    flag <- vapply(s, is.logical, NA)
+    s[flag] <- lapply(s[flag], function(v) ifelse(v, "True", "False")) # as Python writes them
+    files[["scores"]] <- file.path(dir, paste0(name, ".scores.txt"))
+    put_table(s, files[["scores"]])
+  }
+  invisible(files)
+}
+
+make_dir <- function(dir) {
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  if (!dir.exists(dir)) stop("cannot create ", dir, call. = FALSE)
+  dir
+}
+
+put_table <- function(m, file) utils::write.table(m, file, sep = "\t", quote = FALSE, col.names = NA, na = "")
 
 #' Plot stability and error against the number of programs
 #'

@@ -1,12 +1,21 @@
 #' cNMFx: fast consensus NMF for single-cell data
 #'
-#' The usual order of calls is [cnmf_prepare()], [cnmf_factorize()],
-#' [cnmf_k_selection()] when several numbers of programs were run,
-#' [cnmf_consensus()] and [cnmf_write()]. [cnmf()] runs them all for one `k`.
+#' To find programs in one dataset, call [cnmf_prepare()], [cnmf_factorize()],
+#' [cnmf_k_selection()] when several numbers of programs were run, and
+#' [cnmf_consensus()]. [cnmf()] runs them all for one `k`.
+#'
+#' [cnmf_merge()] combines the programs of several datasets into consensus
+#' programs (cGEPs), and [starcat()] infers the usages of known programs in new
+#' data. [cnmf_write()] and [cnmf_read()] exchange results with the Python
+#' versions.
 #'
 #' @references Kotliar D, et al. Identifying gene expression programs of
 #'   cell-type identity and cellular activity with single-cell RNA-Seq.
-#'   eLife 2019;8:e43803.
+#'   eLife 2019;8:e43803. \doi{10.7554/eLife.43803}
+#'
+#'   Kotliar D, et al. Reproducible single-cell annotation of programs underlying
+#'   T cell subsets, activation states and functions. Nature Methods
+#'   2025;22:1964-1980. \doi{10.1038/s41592-025-02793-1}
 #' @keywords internal
 #' @useDynLib cNMFx, .registration = TRUE
 #' @importFrom methods as is new

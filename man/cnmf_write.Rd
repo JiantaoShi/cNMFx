@@ -2,22 +2,29 @@
 % Please edit documentation in R/output.R
 \name{cnmf_write}
 \alias{cnmf_write}
-\title{Write results in the file format of cNMF}
+\title{Write results in the file formats of cNMF and starCAT}
 \usage{
-cnmf_write(res, dir, name)
+cnmf_write(x, dir, name)
 }
 \arguments{
-\item{res}{Object from \code{\link[=cnmf_consensus]{cnmf_consensus()}}.}
+\item{x}{Object from \code{\link[=cnmf_consensus]{cnmf_consensus()}}, \code{\link[=cnmf_merge]{cnmf_merge()}} or \code{\link[=starcat]{starcat()}}.}
 
 \item{dir}{Output directory; created if needed.}
 
-\item{name}{Name of the analysis. Files go to \verb{dir/name/}.}
+\item{name}{Name of the analysis. Files go to \verb{dir/name/} for a cNMF result,
+and to \verb{dir/name.*} otherwise.}
 }
 \value{
 The paths of the files, invisibly.
 }
 \description{
-Writes the same tab-separated files, with the same names and layout, as the
-\code{consensus} step of the Python cNMF, so that tools such as starCAT can read
-them. Existing files with these names are overwritten.
+Writes tab-separated files with the same names and layout as the Python
+versions: those of the \code{consensus} step of cNMF, of the consensus reference of
+starCAT, or of a starCAT run. Existing files with these names are overwritten.
+}
+\details{
+For a cNMF result, \code{name.tpm_stats.txt} is written in addition, which
+\code{\link[=cnmf_read]{cnmf_read()}} needs. For merged programs, the files with \code{filtered} in their
+name hold the cGEPs found in more than one dataset; the unfiltered spectra
+exist only with \code{cnmf_merge(singletons = TRUE)}.
 }

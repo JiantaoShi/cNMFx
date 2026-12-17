@@ -23,3 +23,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+Merging of programs and projection follow starCAT
+(https://github.com/immunogenomics/starCAT), Copyright (c) 2024 Dylan Kotliar,
+distributed under the same MIT License.
+
+inst/extdata/TCAT.V1.lineage.tsv holds the coefficients of the T-cell lineage
+classifier of the reference TCAT.V1 (Kotliar D, Curtis M, et al.,
+https://zenodo.org/records/13370076), distributed under the Creative Commons
+Attribution 4.0 International license. They were converted to a text table.

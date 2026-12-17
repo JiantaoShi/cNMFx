@@ -37,6 +37,8 @@
 #'     \item{density, cluster}{local density and cluster of every replicate
 #'       spectrum; `cluster` is `NA` for dropped spectra}
 #'     \item{silhouette}{mean silhouette width of the kept spectra}
+#'     \item{genes, tpm_stats}{the selected genes, and the mean and standard
+#'       deviation of all genes in TPM; used by [cnmf_merge()]}
 #'   }
 #' @export
 cnmf_consensus <- function(x, k, density_threshold = 0.5, local_neighborhood_size = 0.3, refit_usage = TRUE,
@@ -98,7 +100,8 @@ cnmf_consensus <- function(x, k, density_threshold = 0.5, local_neighborhood_siz
   structure(list(usage = usage, usage_norm = unit_rows(usage), spectra = med, spectra_tpm = tpm_spectra,
                  spectra_score = score, starcat = ref, density = density, cluster = cluster,
                  silhouette = mean(.Call(C_silhouette, S[, keep, drop = FALSE], cl$cluster - 1L, k, threads)),
-                 k = k, density_threshold = density_threshold), class = "cnmfx_consensus")
+                 k = k, density_threshold = density_threshold, genes = x$genes, tpm_stats = x$tpm_stats[c("mean", "sd")],
+                 n_cells = nrow(usage)), class = "cnmfx_consensus")
 }
 
 unit_columns <- function(x) {
@@ -130,7 +133,7 @@ cluster_spectra <- function(S, k, n_init, seed, threads) {
 
 # Usages for fixed spectra H (genes x programs); returns cells x programs
 fit_usage <- function(X, H, alpha, threads) {
-  U <- t(nnls_gram(crossprod(H), as.matrix(crossprod(H, X)), nrow(X) * alpha, threads))
+  U <- t(nnls_gram(crossprod(H), .Call(C_gather, t(H), X@p, X@i, X@x, threads), nrow(X) * alpha, threads))
   rownames(U) <- colnames(X)
   U
 }
@@ -148,8 +151,10 @@ ols_scores <- function(usage, tpm, stats) {
 #' @export
 print.cnmfx_consensus <- function(x, ...) {
   cat(sprintf("cNMFx consensus: k = %d, density_threshold = %g\n", x$k, x$density_threshold))
-  cat(sprintf("  %d cells, %d genes; %d%% of replicate spectra kept; silhouette %.3f\n",
-              nrow(x$usage), nrow(x$spectra_score), round(100 * mean(!is.na(x$cluster))), x$silhouette))
+  cat(sprintf("  %s cells, %d genes", format(count_cells(x)), nrow(x$spectra_score)))
+  if (!is.null(x$cluster))
+    cat(sprintf("; %d%% of replicate spectra kept; silhouette %.3f", round(100 * mean(!is.na(x$cluster))), x$silhouette))
+  cat("\n")
   top <- cnmf_top_genes(x, 5)
   for (i in seq_len(min(x$k, 10))) cat(sprintf("  %2d: %s\n", i, paste(top[, i], collapse = ", ")))
   if (x$k > 10) cat("  ...\n")
@@ -158,15 +163,27 @@ print.cnmfx_consensus <- function(x, ...) {
 
 #' Marker genes of each program
 #'
-#' @param res Object from [cnmf_consensus()].
+#' Ranks genes by their score. For merged programs, the score of a gene is an
+#' average over the datasets that measured it, so a gene found in a single
+#' dataset could lead the list; `min_fraction` prevents this.
+#'
+#' @param res Object from [cnmf_consensus()] or [cnmf_merge()].
 #' @param n Number of genes per program.
+#' @param min_fraction For merged programs: use only genes that were measured in
+#'   at least this fraction of the datasets that contribute to the program.
 #' @return A character matrix with one program per column, best gene first.
 #' @export
-cnmf_top_genes <- function(res, n = 100) {
-  if (!inherits(res, "cnmfx_consensus")) stop("`res` must come from cnmf_consensus()", call. = FALSE)
-  n <- min(check_count(n, "n"), nrow(res$spectra_score))
-  out <- apply(res$spectra_score, 2, function(v) rownames(res$spectra_score)[order(v, decreasing = TRUE)[seq_len(n)]])
-  matrix(out, n, dimnames = list(NULL, colnames(res$spectra_score)))
+cnmf_top_genes <- function(res, n = 100, min_fraction = 0.5) {
+  if (!inherits(res, c("cnmfx_consensus", "cnmfx_reference")))
+    stop("`res` must come from cnmf_consensus() or cnmf_merge()", call. = FALSE)
+  score <- res$spectra_score
+  n <- min(check_count(n, "n"), nrow(score))
+  if (inherits(res, "cnmfx_reference")) {
+    member <- !is.na(t(res$members[colnames(score), , drop = FALSE]))
+    score[res$measured %*% member < min_fraction * rep(colSums(member), each = nrow(score))] <- NA
+  }
+  out <- apply(score, 2, function(v) rownames(score)[order(v, decreasing = TRUE, na.last = NA)[seq_len(n)]])
+  matrix(out, n, dimnames = list(NULL, colnames(score)))
 }
 
 #' Stability and error for choosing the number of programs

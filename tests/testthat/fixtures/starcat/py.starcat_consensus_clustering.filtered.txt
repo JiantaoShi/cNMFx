@@ -1,0 +1,4 @@
+	A	B	C
+cGEP1	A:2	B:3	
+cGEP2		B:1	C:3
+cGEP3	A:3	B:2	

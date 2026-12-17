@@ -1,17 +1,19 @@
 Package: cNMFx
 Title: Fast Consensus Non-Negative Matrix Factorization for Single-Cell Data
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person("Jiantao", "Shi", role = c("aut", "cre"), email = "jtshi@cmpt.ac.cn"),
     person("Dylan", "Kotliar", role = "cph",
-           comment = "Author of cNMF, whose workflow this package reimplements"))
-Description: An R implementation of consensus non-negative matrix factorization
-    (cNMF; Kotliar et al. 2019, <doi:10.7554/eLife.43803>), which finds gene
-    expression programs and their usage in single-cell RNA-seq data. The
-    factorization is written in C: it uses single precision, picks the best
-    vector instructions at run time, and runs the random starts in parallel on
-    one shared copy of the data. Given the same seed it follows the same
-    solution path as the Python package, and it writes the same result files.
+           comment = "Author of cNMF and starCAT, whose methods this package reimplements"))
+Description: Finds gene expression programs in single-cell RNA-seq data and
+    infers their usage in new data. Programs of one dataset come from consensus
+    non-negative matrix factorization (cNMF; Kotliar et al. 2019,
+    <doi:10.7554/eLife.43803>). Programs of several datasets are combined into
+    consensus programs, which can be fitted to new data as in starCAT (Kotliar
+    et al. 2025, <doi:10.1038/s41592-025-02793-1>). The computation is written in
+    C and runs on many threads with one shared copy of the data. Given the same
+    seed it follows the same solution path as the Python package, and it reads
+    and writes the same result files.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
@@ -22,13 +24,15 @@ Imports:
     methods,
     parallel,
     stats,
+    tools,
     utils
 Suggests:
     rhdf5,
     SeuratObject,
     SingleCellExperiment,
     SummarizedExperiment,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    yaml
 URL: https://github.com/JiantaoShi/cNMFx
 BugReports: https://github.com/JiantaoShi/cNMFx/issues
 Config/testthat/edition: 3

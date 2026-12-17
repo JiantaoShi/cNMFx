@@ -1,3 +1,11 @@
+# cNMFx 0.2.0
+
+- `cnmf_merge()` combines the programs of several datasets into consensus programs (cGEPs), as starCAT does.
+- `starcat()` infers program usages in new data; `starcat_reference()` loads published references.
+- `cnmf_read()` reads results of cNMFx and of the Python cNMF.
+- `cnmf_write()` also writes merged programs and starCAT results, and adds `name.tpm_stats.txt` to cNMF results.
+- Results of `cnmf_consensus()` from version 0.1.0 have to be computed again before they can be merged.
+
 # cNMFx 0.1.0
 
 First version: `prepare`, `factorize`, `consensus`, K selection and starCAT reference of cNMF, with the solver in C.

@@ -78,7 +78,7 @@ test_that("files have the names and layout of cNMF", {
   expect_setequal(list.files(file.path(dir, "run")),
                   c("run.usages.k_4.dt_0_5.consensus.txt", "run.spectra.k_4.dt_0_5.consensus.txt",
                     "run.gene_spectra_score.k_4.dt_0_5.txt", "run.gene_spectra_tpm.k_4.dt_0_5.txt",
-                    "run.starcat_spectra.k_4.dt_0_5.txt", "run.overdispersed_genes.txt"))
+                    "run.starcat_spectra.k_4.dt_0_5.txt", "run.overdispersed_genes.txt", "run.tpm_stats.txt"))
   back <- function(n) as.matrix(read.delim(f[[n]], row.names = 1, check.names = FALSE))
   expect_equal(back("usages"), res$usage)
   expect_equal(back("gene_spectra_score"), t(res$spectra_score))

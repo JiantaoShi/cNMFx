@@ -63,11 +63,14 @@ SEXP C_dist(SEXP, SEXP);
 SEXP C_silhouette(SEXP, SEXP, SEXP, SEXP);
 SEXP C_kmeans(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 SEXP C_medians(SEXP, SEXP, SEXP);
+SEXP C_gather(SEXP, SEXP, SEXP, SEXP, SEXP);
+SEXP C_mu(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
 #define DEF(f, n) {#f, (DL_FUNC)&f, n}
 static const R_CallMethodDef calls[] = {
     DEF(C_nmf, 13), DEF(C_nnls, 5), DEF(C_knn_density, 3), DEF(C_dist, 2), DEF(C_silhouette, 4),
-    DEF(C_kmeans, 6), DEF(C_medians, 3), DEF(C_simd, 2), DEF(C_seeds, 2), DEF(C_gauss, 2), {NULL, NULL, 0}};
+    DEF(C_kmeans, 6), DEF(C_medians, 3), DEF(C_gather, 5), DEF(C_mu, 7),
+    DEF(C_simd, 2), DEF(C_seeds, 2), DEF(C_gauss, 2), {NULL, NULL, 0}};
 
 void attribute_visible R_init_cNMFx(DllInfo *dll) {
     R_registerRoutines(dll, NULL, calls, NULL, NULL);
