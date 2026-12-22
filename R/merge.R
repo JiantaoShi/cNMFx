@@ -326,18 +326,18 @@ correlate_programs <- function(sets, measured, set) {
     z[g, ] <- s$tpm[genes[g], ] / s$sd[genes[g]]
     z
   })
-  unit <- function(z) {
-    z <- z - rep(colMeans(z), each = nrow(z))
-    z / rep(sqrt(colSums(z^2)), each = nrow(z))
-  }
+  # Avoid repeatedly slicing two logical matrices inside the pair loop.
+  ix <- lapply(seq_along(sets), function(i) which(set == i))
   R <- matrix(0, length(set), length(set))
   for (i in seq_along(sets)) for (j in i:length(sets)) {
-    g <- which((selected[, i] | selected[, j]) & measured[, i] & measured[, j])
+    g <- .Call(C_pair_genes, selected, measured, i, j)
     if (length(g) < 2L) next
-    r <- crossprod(unit(Z[[i]][g, , drop = FALSE]), unit(Z[[j]][g, , drop = FALSE]))
+    a <- .Call(C_pair_unit, Z[[i]], g)
+    b <- if (i == j) a else .Call(C_pair_unit, Z[[j]], g)
+    r <- crossprod(a, b)
     r[!is.finite(r)] <- 0
-    R[set == i, set == j] <- r
-    R[set == j, set == i] <- t(r)
+    R[ix[[i]], ix[[j]]] <- r
+    R[ix[[j]], ix[[i]]] <- t(r)
   }
   R
 }

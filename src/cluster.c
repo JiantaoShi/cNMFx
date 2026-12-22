@@ -15,6 +15,7 @@ typedef struct {
     const int *lab;
     double *out;
     /* k-means */
+    double *d2; /* optional cache of squared distances between spectra */
     int max_iter, ninit;
     double tol;
     uint32_t seed;
@@ -138,22 +139,41 @@ SEXP C_silhouette(SEXP A, SEXP labels, SEXP K, SEXP threads) {
 }
 
 /* ---- k-means: greedy k-means++ starts and Lloyd iterations ---- */
+/* Greedy seeding evaluates the same distances across many independent
+   starts. Use the existing kernel, including its exact rounding. */
+static void cache_job(void *v, int i, const volatile int *cancel) {
+    clu_ctx *c = (clu_ctx *)v;
+    const size_t n = (size_t)c->N;
+    c->d2[i * n + i] = 0;
+    for (int j = 0; j < i && !*cancel; j++) {
+        double d = c->kn->dist2(ROW(c, i), ROW(c, j), c->m);
+        c->d2[i * n + j] = c->d2[j * n + i] = d;
+    }
+}
+
+static inline double seed_dist(const clu_ctx *c, int i, int q) {
+    return c->d2 ? c->d2[(size_t)q * c->N + i] :
+                   c->kn->dist2(ROW(c, i), ROW(c, q), c->m);
+}
+
 static void km_job(void *v, int job, const volatile int *cancel) {
     clu_ctx *c = (clu_ctx *)v;
     const int N = c->N, m = c->m, K = c->K, trials = 2 + (int)log((double)K);
     float *cen = (float *)malloc(sizeof(float) * (size_t)K * m);
     double *sum = (double *)malloc(sizeof(double) * (size_t)K * m);
     double *near = (double *)malloc(sizeof(double) * 3 * (size_t)N), *cand = near + N, *best = near + 2 * (size_t)N;
-    int *cnt = (int *)malloc(sizeof(int) * (size_t)K);
+    int *cnt = (int *)malloc(sizeof(int) * (size_t)K * 2);
     int *lab = c->labels + (size_t)job * N;
     if (!cen || !sum || !near || !cnt) { c->nomem = 1; goto done; }
 
+    int *initial = cnt + K;
     np_rng rng;
     np_seed(&rng, c->seed + 7919U * (uint32_t)job);
     int pick = (int)(np_double(&rng) * N);
+    initial[0] = pick;
     memcpy(cen, ROW(c, pick), sizeof(float) * (size_t)m);
     double pot = 0.0;
-    for (int i = 0; i < N; i++) { near[i] = c->kn->dist2(ROW(c, i), cen, m); pot += near[i]; }
+    for (int i = 0; i < N; i++) { near[i] = seed_dist(c, i, pick); pot += near[i]; }
     for (int r = 1; r < K && !*cancel; r++) {
         double bpot = DBL_MAX;
         for (int t = 0; t < trials; t++) {
@@ -162,12 +182,13 @@ static void km_job(void *v, int job, const volatile int *cancel) {
             for (; q < N - 1; q++) { cum += near[q]; if (cum >= u) break; }
             double np = 0.0;
             for (int i = 0; i < N; i++) {
-                const double d = c->kn->dist2(ROW(c, i), ROW(c, q), m);
+                const double d = seed_dist(c, i, q);
                 cand[i] = d < near[i] ? d : near[i];
                 np += cand[i];
             }
             if (np < bpot) { bpot = np; pick = q; memcpy(best, cand, sizeof(double) * (size_t)N); }
         }
+        initial[r] = pick;
         memcpy(cen + (size_t)r * m, ROW(c, pick), sizeof(float) * (size_t)m);
         memcpy(near, best, sizeof(double) * (size_t)N);
         pot = bpot;
@@ -181,7 +202,8 @@ static void km_job(void *v, int job, const volatile int *cancel) {
             int b = 0;
             double bd = DBL_MAX;
             for (int r = 0; r < K; r++) {
-                const double d = c->kn->dist2(ROW(c, i), cen + (size_t)r * m, m);
+                const double d = it == 0 && c->d2 ? seed_dist(c, i, initial[r]) :
+                                 c->kn->dist2(ROW(c, i), cen + (size_t)r * m, m);
                 if (d < bd) { bd = d; b = r; }
             }
             if (lab[i] != b) { lab[i] = b; moved = 1; }
@@ -248,7 +270,14 @@ SEXP C_kmeans(SEXP A, SEXP K, SEXP ninit, SEXP max_iter, SEXP seed, SEXP threads
     c.A = f;
     int status = 0;
     if (!f || !c.labels) c.nomem = 1;
-    else status = pool_run(c.ninit, asInteger(threads), km_job, &c, 0, "");
+    /* Bounded at 128 MiB. Skip if recomputation is cheaper or memory is tight. */
+    const double lookups = c.ninit * (1.0 + c.K + (c.K - 1.0) * (2 + (int)log((double)c.K)));
+    if (!c.nomem && c.N <= 4096 && lookups >= c.N) {
+        c.d2 = (double *)malloc(sizeof(double) * (size_t)c.N * c.N);
+        if (c.d2) status = pool_run(c.N, asInteger(threads), cache_job, &c, 0, "");
+    }
+    if (!status && !c.nomem) status = pool_run(c.ninit, asInteger(threads), km_job, &c, 0, "");
+    free(c.d2);
     if (!status && !c.nomem) {
         int b = 0;
         for (int t = 1; t < c.ninit; t++) if (c.inertia[t] < c.inertia[b]) b = t;

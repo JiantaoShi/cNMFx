@@ -66,8 +66,17 @@ SEXP C_medians(SEXP, SEXP, SEXP);
 SEXP C_gather(SEXP, SEXP, SEXP, SEXP, SEXP);
 SEXP C_mu(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 
+SEXP C_pool_sparse(SEXP, SEXP, SEXP, SEXP, SEXP);
+SEXP C_pair_unit(SEXP, SEXP);
+SEXP C_pair_genes(SEXP, SEXP, SEXP, SEXP);
+SEXP C_pool_dense(SEXP, SEXP);
+SEXP C_ratio_dense(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+SEXP C_ratio_sparse(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+
 #define DEF(f, n) {#f, (DL_FUNC)&f, n}
 static const R_CallMethodDef calls[] = {
+    DEF(C_pool_sparse, 5), DEF(C_pair_unit, 2), DEF(C_pair_genes, 4),
+    DEF(C_pool_dense, 2), DEF(C_ratio_dense, 6), DEF(C_ratio_sparse, 8),
     DEF(C_nmf, 13), DEF(C_nnls, 5), DEF(C_knn_density, 3), DEF(C_dist, 2), DEF(C_silhouette, 4),
     DEF(C_kmeans, 6), DEF(C_medians, 3), DEF(C_gather, 5), DEF(C_mu, 7),
     DEF(C_simd, 2), DEF(C_seeds, 2), DEF(C_gauss, 2), {NULL, NULL, 0}};

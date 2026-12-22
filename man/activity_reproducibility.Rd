@@ -32,7 +32,10 @@ that was built with them.}
 \item{projector}{The \code{\link[=activity_projector]{activity_projector()}} behind \code{geometry}, needed for
 the null.}
 
-\item{k, n_run, seed, method, max_iter, threads}{Passed to \code{\link[=activity_patterns]{activity_patterns()}}.}
+\item{k, n_run, method, max_iter, threads}{Passed to \code{\link[=activity_patterns]{activity_patterns()}}.}
+
+\item{seed}{One seed, or several. With several the whole comparison is
+repeated for each and the summary carries the spread.}
 
 \item{match_r}{A pattern counts as matched at this correlation or above.}
 
@@ -60,6 +63,13 @@ fitted on would let one large group carry the answer, so the groups are kept
 strictly apart. A group needs at least \code{min_units} units, by default five
 per direction, which is why keeping more directions can leave fewer groups
 usable; \code{q} in \code{\link[=activity_geometry]{activity_geometry()}} trades the two against each other.
+
+The number this returns moves with the random starts. On one dataset of 3073
+spatial tiles the median best match ran from 0.385 to 0.509 over
+implementations that differed only in where the starts landed, while the
+null stayed near 0.21 and the share matched in every other group did not
+move at all. Give several \code{seed} values: each is fitted in turn and the
+summary then carries the range as well, which is what should be reported.
 }
 \seealso{
 \code{\link[=activity_geometry]{activity_geometry()}}, \code{\link[=activity_axes]{activity_axes()}}

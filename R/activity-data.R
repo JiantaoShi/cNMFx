@@ -148,7 +148,18 @@ activity_pool <- function(counts, by, min_spots = 1L) {
   n <- lengths(idx)
   idx <- idx[n >= min_spots]
   if (!length(idx)) stop("no unit has ", min_spots, " spots or more", call. = FALSE)
-  out <- vapply(idx, function(j) as.vector(Matrix::rowSums(counts[, j, drop = FALSE])), numeric(nrow(counts)))
+  # Support arbitrary R subscripts on the general path.
+  plain <- all(vapply(idx, function(j)
+    is.integer(j) && !is.object(j) && is.null(dim(j)) && !anyNA(j) &&
+      all(j >= 1L & j <= ncol(counts)), logical(1)))
+  if (plain && is(counts, "dgCMatrix")) {
+    out <- .Call(C_pool_sparse, counts@p, counts@i, counts@x, nrow(counts), idx)
+  } else if (plain && is.matrix(counts) && is.numeric(counts)) {
+    storage.mode(counts) <- "double"
+    out <- .Call(C_pool_dense, counts, idx)
+  } else {
+    out <- vapply(idx, function(j) as.vector(Matrix::rowSums(counts[, j, drop = FALSE])), numeric(nrow(counts)))
+  }
   dimnames(out) <- list(rownames(counts), names(idx))
   structure(out, n_spots = lengths(idx), total = colSums(out))
 }
@@ -193,27 +204,41 @@ activity_ratio <- function(counts, reference, group = NULL, total = NULL, floor 
   if (any(total <= 0)) stop(sum(total <= 0), " units have no counts; drop them first", call. = FALSE)
 
   genes <- reference$genes
-  have <- intersect(genes, rownames(counts))
-  say(verbose, length(have), " of ", length(genes), " reference genes are in the data")
-  if (!length(have)) stop("the data shares no genes with the reference", call. = FALSE)
-  e <- matrix(0, length(genes), ncol(counts), dimnames = list(genes, colnames(counts)))
-  e[have, ] <- as.matrix(counts[have, , drop = FALSE])
-  e <- e / rep(total, each = length(genes)) * reference$scale
+  rn <- rownames(counts)
+  first <- !duplicated(rn)
+  if (!all(first)) warning("duplicated gene names in `counts`; the first of each was used", call. = FALSE)
+  map <- match(rn, genes) - 1L
+  map[is.na(map) | !first] <- -1L
+  say(verbose, sum(map >= 0), " of ", length(genes), " reference genes are in the data")
+  if (!any(map >= 0)) stop("the data shares no genes with the reference", call. = FALSE)
 
-  ref <- reference$reference
   if (!is.null(group) && !is.null(reference$leave_out)) {
     group <- as.character(group)
-    if (length(group) == 1L) group <- rep(group, ncol(e))
-    if (length(group) != ncol(e)) stop("`group` must be one value, or one per unit", call. = FALSE)
+    if (length(group) == 1L) group <- rep(group, ncol(counts))
+    if (length(group) != ncol(counts)) stop("`group` must be one value, or one per unit", call. = FALSE)
     miss <- setdiff(unique(group), colnames(reference$leave_out))
     if (length(miss)) stop("the reference has no left-out version for group(s) ",
                            paste(utils::head(miss, 3), collapse = ", "), call. = FALSE)
-    r <- reference$leave_out[genes, group, drop = FALSE]
-    return(e / pmax(r, floor) - 1)
+    den <- pmax(reference$leave_out[genes, , drop = FALSE], floor)
+    grp <- match(group, colnames(reference$leave_out)) - 1L
+  } else {
+    if (!is.null(group)) say(verbose, "the reference has no groups, so `group` was ignored")
+    den <- matrix(pmax(reference$reference[genes], floor), ncol = 1L)
+    grp <- integer(ncol(counts))
   }
-  if (!is.null(group) && is.null(reference$leave_out))
-    say(verbose, "the reference has no groups, so `group` was ignored")
-  e / pmax(ref[genes], floor) - 1
+  storage.mode(den) <- "double"
+  sfac <- reference$scale / total
+
+  # One pass in C: the vectorized form allocates the result five times over
+  if (is(counts, "Matrix") || inherits(counts, "sparseMatrix")) {
+    x <- as(as(as(counts, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+    out <- .Call(C_ratio_sparse, x@p, x@i, x@x, map, sfac, den, grp, length(genes))
+  } else {
+    storage.mode(counts) <- "double"
+    out <- .Call(C_ratio_dense, counts, map, sfac, den, grp, length(genes))
+  }
+  dimnames(out) <- list(genes, colnames(counts))
+  out
 }
 
 

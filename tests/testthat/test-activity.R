@@ -233,3 +233,83 @@ test_that("the planted programs come back as axes", {
   best <- apply(abs(cor(t(ax$score), as.matrix(sim$meta[, c("a1", "a2")]))), 2, max)
   expect_true(all(best > 0.6))
 })
+
+test_that("the sign of a direction does not depend on what eigen() returns", {
+  ch <- activity_chain(sim)
+  geo <- ch$geometry
+  # every direction's largest loading is positive
+  top <- apply(geo$loading, 2L, function(u) u[which.max(abs(u))])
+  expect_true(all(top > 0))
+  # flipping what the decomposition hands back changes nothing
+  flip <- diag(c(-1, 1)[(seq_len(geo$q) %% 2L) + 1L], geo$q)
+  expect_equal(unname(crossprod(geo$loading %*% flip, geo$forward %*% flip)),
+               diag(geo$q), tolerance = 1e-8)
+  # and the identities still hold after the sign was fixed
+  m <- ch$proj$m
+  sig_g <- m %*% (ch$gv$variance[colnames(m)] * t(m))
+  expect_equal(unname(crossprod(geo$forward, sig_g) %*% geo$forward), diag(geo$q), tolerance = 1e-8)
+  expect_equal(unname(crossprod(geo$loading, geo$forward)), diag(geo$q), tolerance = 1e-8)
+  expect_equal(unname(geo$map %*% ch$y[colnames(m), ]),
+               unname(crossprod(geo$forward, ch$score)), tolerance = 1e-8)
+})
+
+test_that("the C ratio kernel equals the formula it replaces", {
+  samp <- activity_pool(sim$spots, sim$meta$skey[sim$tile_of])
+  g <- sub("__.*", "", colnames(samp))
+  ref <- activity_reference(samp, group = g, min_present = 0.9, verbose = FALSE)
+  cnt <- sim$spots[, 1:60]
+  cnt[1:5, ] <- 0                      # genes present in the reference, absent here
+  plain <- function(counts, den) {
+    gn <- ref$genes
+    e <- matrix(0, length(gn), ncol(counts), dimnames = list(gn, colnames(counts)))
+    have <- intersect(gn, rownames(counts))
+    e[have, ] <- as.matrix(counts[have, , drop = FALSE])
+    e <- e / rep(colSums(counts), each = length(gn)) * ref$scale
+    e / pmax(den, 1e-3) - 1
+  }
+  expect_equal(activity_ratio(cnt, ref, verbose = FALSE), plain(cnt, ref$reference[ref$genes]))
+  grp <- rep(colnames(ref$leave_out), length.out = ncol(cnt))
+  expect_equal(activity_ratio(cnt, ref, group = grp, verbose = FALSE),
+               plain(cnt, ref$leave_out[ref$genes, grp]))
+  # a gene the data does not carry sits at minus one, not at zero
+  expect_true(all(activity_ratio(cnt, ref, verbose = FALSE)[1:5, ] == -1))
+  # sparse and dense agree
+  sp <- as(as(as(cnt, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+  expect_equal(activity_ratio(sp, ref, group = grp, verbose = FALSE),
+               activity_ratio(cnt, ref, group = grp, verbose = FALSE))
+  # and `total` is still taken over every gene, not only the reference ones
+  expect_equal(activity_ratio(cnt, ref, total = colSums(cnt), verbose = FALSE),
+               activity_ratio(cnt, ref, verbose = FALSE))
+})
+
+test_that("the dense pooling kernel equals the general path", {
+  sp <- sim$spots[, 1:120]
+  by <- rep(seq_len(30), each = 4)
+  general <- vapply(split(seq_len(ncol(sp)), factor(by, levels = unique(by))),
+                    function(j) rowSums(sp[, j, drop = FALSE]), numeric(nrow(sp)))
+  bare <- function(m) matrix(as.vector(m), nrow(m))
+  got <- activity_pool(sp, by)
+  expect_equal(bare(got), bare(general))
+  sparse <- as(as(as(sp, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+  expect_equal(bare(activity_pool(sparse, by)), bare(general))
+  # overlapping units, which neighbourhoods need
+  ov <- list(a = 1:10L, b = 5:15L, c = 1:120L)
+  expect_equal(unname(activity_pool(sp, ov)[, "b"]), unname(rowSums(sp[, 5:15])))
+})
+
+test_that("activity_reproducibility reports the spread over several seeds", {
+  ch <- activity_chain(sim)
+  one <- activity_reproducibility(ch$geometry, sim$meta$study, variance = ch$gv,
+                                  projector = ch$proj, k = 3L, n_run = 4L, seed = 1L,
+                                  min_units = 40L, threads = 2L, verbose = FALSE)
+  many <- activity_reproducibility(ch$geometry, sim$meta$study, variance = ch$gv,
+                                   projector = ch$proj, k = 3L, n_run = 4L, seed = 1:3,
+                                   min_units = 40L, threads = 2L, verbose = FALSE)
+  expect_identical(one$summary$seeds, c(1L, 1L))
+  expect_identical(many$summary$seeds, c(3L, 3L))
+  expect_equal(one$summary$min_r, one$summary$max_r)
+  expect_lte(many$summary$min_r[1], many$summary$median_r[1])
+  expect_gte(many$summary$max_r[1], many$summary$median_r[1])
+  expect_identical(sort(unique(many$per_pattern$seed)), 1:3)
+  expect_gt(many$summary$margin[1], 0)
+})

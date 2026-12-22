@@ -27,6 +27,11 @@
 #' particular has to be removed first, or the leading directions will be
 #' differences between slides.
 #'
+#' The sign of a direction is fixed so that its largest loading is positive.
+#' An eigenvector is otherwise defined only up to its sign, which a different
+#' matrix library can return the other way round, and everything after this
+#' would change with it.
+#'
 #' @param x Panel scores, features x units, usually residuals from
 #'   [activity_residuals()].
 #' @param projector The [activity_projector()] used to make them.
@@ -72,7 +77,8 @@ activity_geometry <- function(x, projector, variance, mu_min = 2, q = NULL,
   if (is.na(p)) p <- length(val)
   p <- max(p, 1L)
   if (val[p] <= 0) p <- max(sum(val > 0), 1L)
-  wg <- eg$vectors[, seq_len(p), drop = FALSE] %*% diag(1 / sqrt(val[seq_len(p)]), p)
+  wg <- eg$vectors[, seq_len(p), drop = FALSE] *
+    rep(1 / sqrt(val[seq_len(p)]), each = nrow(m))
 
   es <- eigen(crossprod(wg, sig_o) %*% wg, symmetric = TRUE)
   mu <- es$values
@@ -84,6 +90,16 @@ activity_geometry <- function(x, projector, variance, mu_min = 2, q = NULL,
   vs <- es$vectors[, seq_len(q), drop = FALSE]
   forward <- wg %*% vs
   loading <- eg$vectors[, seq_len(p), drop = FALSE] %*% (sqrt(val[seq_len(p)]) * vs)
+  # An eigenvector is only defined up to its sign, and a different matrix
+  # library can return the other one. Everything downstream would then change:
+  # the positive and negative parts of a flipped direction swap rows of the
+  # matrix activity_patterns() factorizes, so the same seed starts elsewhere.
+  # Fix the sign here: the largest loading of a direction is positive. Turning
+  # the direction, its loadings, its scores and its map over together leaves
+  # B'T = I and the whitening exactly as they were.
+  sgn <- apply(loading, 2L, function(u) if (u[which.max(abs(u))] < 0) -1 else 1)
+  forward <- forward * rep(sgn, each = nrow(forward))
+  loading <- loading * rep(sgn, each = nrow(loading))
   nm <- paste0("D", seq_len(q))
   dimnames(forward) <- dimnames(loading) <- list(rownames(m), nm)
   z <- crossprod(forward, x)
@@ -98,7 +114,7 @@ activity_geometry <- function(x, projector, variance, mu_min = 2, q = NULL,
   structure(list(z = z, forward = forward, loading = loading, map = crossprod(forward, m),
                  mu = mu, q = q, mu_min = mu_min, trace_ratio = tr,
                  variance_kept = sum(mu[seq_len(q)]) / sum(mu),
-                 participation = participation(sig_g), whitening_error = err,
+                 participation = sum(val)^2 / sum(val^2), whitening_error = err,
                  features = rownames(m), genes = colnames(m), units = colnames(x)),
             class = "activity_geometry")
 }
@@ -173,17 +189,14 @@ as_direction_matrix <- function(x) {
 consensus_patterns <- function(z, k, n_run, seed, method, max_iter, threads, verbose) {
   y <- rbind(pmax(z, 0), pmax(-z, 0))
   seeds <- as.integer(.Call(C_seeds, check_count(seed, "seed", 0L), n_run))
-  cores <- if (.Platform$OS.type == "windows") 1L else min(n_run, threads)
-  say(verbose, "fitting ", n_run, " starts of k = ", k, " on ", cores, " cores")
-  runs <- parallel::mclapply(seq_len(n_run), function(i) {
-    r <- try(nmf_cd(y, k = k, seed = seeds[i], max_iter = max_iter)$W, silent = TRUE)
-    if (inherits(r, "try-error") || !is.matrix(r)) NULL else r
-  }, mc.cores = cores)
-  runs <- runs[!vapply(runs, is.null, NA)]
-  if (length(runs) < max(2L, n_run %/% 4L))
-    stop("only ", length(runs), " of ", n_run, " starts succeeded", call. = FALSE)
-  if (length(runs) < n_run) warning(n_run - length(runs), " starts failed and were left out", call. = FALSE)
-  all <- do.call(cbind, runs)
+  if (n_run < 2L) stop("at least 2 starts are needed", call. = FALSE)
+  say(verbose, "fitting ", n_run, " starts of k = ", k, " on ", min(n_run, threads), " threads")
+  # Pack one matrix for all starts. Keep only the direction weights.
+  X <- as(as(as(y, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+  if (!length(X@x) || !all(is.finite(X@x)))
+    stop("the directions must be finite and not all zero", call. = FALSE)
+  all <- run_nmf(X, k, seeds, 1L, 1e-4, max_iter, 0, 0, FALSE, threads, FALSE)$H
+  dim(all) <- c(nrow(y), k * n_run)
   all <- all[seq_len(nrow(z)), , drop = FALSE] - all[-seq_len(nrow(z)), , drop = FALSE]
   keep <- colSums(abs(all)) > 0
   all <- all[, keep, drop = FALSE]
@@ -223,13 +236,22 @@ print.activity_patterns <- function(x, ...) {
 #' per direction, which is why keeping more directions can leave fewer groups
 #' usable; `q` in [activity_geometry()] trades the two against each other.
 #'
+#' The number this returns moves with the random starts. On one dataset of 3073
+#' spatial tiles the median best match ran from 0.385 to 0.509 over
+#' implementations that differed only in where the starts landed, while the
+#' null stayed near 0.21 and the share matched in every other group did not
+#' move at all. Give several `seed` values: each is fitted in turn and the
+#' summary then carries the range as well, which is what should be reported.
+#'
 #' @param geometry An [activity_geometry()] object.
 #' @param group The group of each unit, such as the study it came from.
 #' @param variance Gene variances, for the null. Taken from `projector` when
 #'   that was built with them.
 #' @param projector The [activity_projector()] behind `geometry`, needed for
 #'   the null.
-#' @param k,n_run,seed,method,max_iter,threads Passed to [activity_patterns()].
+#' @param k,n_run,method,max_iter,threads Passed to [activity_patterns()].
+#' @param seed One seed, or several. With several the whole comparison is
+#'   repeated for each and the summary carries the spread.
 #' @param match_r A pattern counts as matched at this correlation or above.
 #' @param min_units Smallest group that is fitted. Five per direction by
 #'   default.
@@ -259,41 +281,58 @@ activity_reproducibility <- function(geometry, group, variance, projector, k = 1
     stop("fewer than 2 groups reach ", min_units, " units; keep fewer directions with `q`, ",
          "lower `min_units`, or add data", call. = FALSE)
 
-  fit <- function(zl, lab) {
+  fit <- function(zl, lab, sd) {
     out <- lapply(use, function(g) {
-      say(verbose, lab, ": ", g, " (", sum(group == g), " units)")
-      try(activity_patterns(zl[, group == g, drop = FALSE], k = k, n_run = n_run, seed = seed,
+      say(verbose, lab, " (seed ", sd, "): ", g, " (", sum(group == g), " units)")
+      try(activity_patterns(zl[, group == g, drop = FALSE], k = k, n_run = n_run, seed = sd,
                             method = method, max_iter = max_iter, threads = threads, verbose = FALSE)$w,
           silent = TRUE)
     })
     names(out) <- use
     out[!vapply(out, function(o) inherits(o, "try-error"), NA)]
   }
-  obs <- fit(geometry$z, "observed")
-  if (length(obs) < 2L) stop("patterns could be fitted in fewer than 2 groups", call. = FALSE)
+  if (!is.numeric(seed) || !length(seed) || anyNA(seed))
+    stop("`seed` must be one or more numbers", call. = FALSE)
+  v <- if (null) match_variance(variance, geometry$genes) else NULL
 
-  arms <- list(observed = obs)
-  if (null) {
-    v <- match_variance(variance, geometry$genes)
-    e <- matrix(stats::rnorm(length(v) * ncol(geometry$z), sd = sqrt(v)), length(v))
-    rownames(e) <- geometry$genes
-    arms$null <- fit(geometry$map %*% e, "geometry null")
+  once <- function(sd) {
+    arms <- list(observed = fit(geometry$z, "observed", sd))
+    if (length(arms$observed) < 2L)
+      stop("patterns could be fitted in fewer than 2 groups", call. = FALSE)
+    if (null) {
+      e <- matrix(stats::rnorm(length(v) * ncol(geometry$z), sd = sqrt(v)), length(v))
+      rownames(e) <- geometry$genes
+      arms$null <- fit(geometry$map %*% e, "geometry null", sd)
+    }
+    per <- do.call(rbind, lapply(names(arms), function(a) {
+      x <- cross_match(arms[[a]], match_r)
+      if (nrow(x)) {
+        x$arm <- a
+        x$seed <- sd
+      }
+      x
+    }))
+    list(arms = arms, per = per)
   }
-  per <- do.call(rbind, lapply(names(arms), function(a) {
-    x <- cross_match(arms[[a]], match_r)
-    if (nrow(x)) x$arm <- a
-    x
-  }))
-  summary <- do.call(rbind, lapply(names(arms), function(a) {
-    x <- per[per$arm == a, , drop = FALSE]
-    data.frame(arm = a, groups = length(arms[[a]]), patterns = nrow(x),
-               median_r = stats::median(x$median_r),
-               matched_all = 100 * mean(x$n_matched == x$n_tested))
+  runs <- lapply(seed, once)
+  per <- do.call(rbind, lapply(runs, `[[`, "per"))
+  arm_names <- names(runs[[1L]]$arms)
+  summary <- do.call(rbind, lapply(arm_names, function(a) {
+    byseed <- do.call(rbind, lapply(seed, function(sd) {
+      x <- per[per$arm == a & per$seed == sd, , drop = FALSE]
+      data.frame(median_r = stats::median(x$median_r),
+                 matched_all = 100 * mean(x$n_matched == x$n_tested))
+    }))
+    data.frame(arm = a, seeds = length(seed), groups = length(runs[[1L]]$arms[[a]]),
+               patterns = sum(per$arm == a) / length(seed),
+               median_r = stats::median(byseed$median_r),
+               min_r = min(byseed$median_r), max_r = max(byseed$median_r),
+               matched_all = stats::median(byseed$matched_all))
   }))
   if (null && nrow(summary) == 2L)
     summary$margin <- c(summary$median_r[1] - summary$median_r[2], NA_real_)
-  structure(list(summary = summary, per_pattern = per, patterns = arms,
-                 groups = use, min_units = min_units, match_r = match_r),
+  structure(list(summary = summary, per_pattern = per, patterns = runs[[1L]]$arms,
+                 groups = use, min_units = min_units, match_r = match_r, seed = seed),
             class = "activity_reproducibility")
 }
 
@@ -312,11 +351,14 @@ cross_match <- function(wl, match_r) {
 
 #' @export
 print.activity_reproducibility <- function(x, ...) {
-  cat("activity reproducibility over", length(x$groups), "groups, match at r >=", x$match_r, "\n")
+  cat("activity reproducibility over", length(x$groups), "groups,", length(x$seed),
+      "seed(s), match at r >=", x$match_r, "\n")
   s <- x$summary
   for (i in seq_len(nrow(s)))
-    cat(sprintf("  %-14s median best r %.3f, %2.0f%% matched in every other group\n",
-                s$arm[i], s$median_r[i], s$matched_all[i]))
+    cat(sprintf("  %-14s median best r %.3f%s, %2.0f%% matched in every other group\n",
+                s$arm[i], s$median_r[i],
+                if (s$seeds[i] > 1L) sprintf(" (%.3f to %.3f)", s$min_r[i], s$max_r[i]) else "",
+                s$matched_all[i]))
   if ("margin" %in% names(s) && !is.na(s$margin[1]))
     cat(sprintf("  margin over the geometry null: %.3f\n", s$margin[1]))
   invisible(x)
@@ -332,7 +374,9 @@ print.activity_reproducibility <- function(x, ...) {
 #'
 #' Two patterns that are strongly anti-correlated are the two sides of the same
 #' contrast and are not independent findings; the one whose unit scores vary
-#' more is kept.
+#' more is kept. Standard deviations tied within a relative tolerance of
+#' 1e-8 favor the earlier pattern in the input order. This matters when
+#' centering and RMS normalization give all patterns the same spread.
 #'
 #' Removing the covariance that the panel induces does not remove every
 #' consequence of its features having different lengths, because a long feature
@@ -387,7 +431,9 @@ activity_axes <- function(patterns, geometry, panel = NULL, projector = NULL, mi
         a <- colnames(loading)[pairs[i, 1]]
         b <- colnames(loading)[pairs[i, 2]]
         if (a %in% drop || b %in% drop) next
-        lose <- if (spread[a] >= spread[b]) b else a
+        # Centered, RMS-normalized scores have equal SD up to roundoff.
+        tol <- 1e-8 * max(spread[a], spread[b])
+        lose <- if (spread[a] >= spread[b] - tol) b else a
         drop <- c(drop, lose)
         mirrors <- rbind(mirrors, data.frame(kept = setdiff(c(a, b), lose), dropped = lose,
                                              r = r[pairs[i, 1], pairs[i, 2]]))

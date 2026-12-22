@@ -69,6 +69,11 @@ after the geometry is accounted for, and noise alone cannot correlate them.
 Give \code{x} as residuals from \code{\link[=activity_residuals]{activity_residuals()}}. Sample identity in
 particular has to be removed first, or the leading directions will be
 differences between slides.
+
+The sign of a direction is fixed so that its largest loading is positive.
+An eigenvector is otherwise defined only up to its sign, which a different
+matrix library can return the other way round, and everything after this
+would change with it.
 }
 \seealso{
 \code{\link[=activity_patterns]{activity_patterns()}}, \code{\link[=activity_reproducibility]{activity_reproducibility()}}, \code{\link[=activity_axes]{activity_axes()}}

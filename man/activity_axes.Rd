@@ -55,7 +55,9 @@ the axes straight from counts in other data.
 \details{
 Two patterns that are strongly anti-correlated are the two sides of the same
 contrast and are not independent findings; the one whose unit scores vary
-more is kept.
+more is kept. Standard deviations tied within a relative tolerance of
+1e-8 favor the earlier pattern in the input order. This matters when
+centering and RMS normalization give all patterns the same spread.
 
 Removing the covariance that the panel induces does not remove every
 consequence of its features having different lengths, because a long feature

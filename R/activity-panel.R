@@ -229,7 +229,9 @@ activity_projector <- function(panel, lambda = 5e5, variance = NULL, genes = NUL
   if (!is.numeric(lambda) || !length(lambda) || anyNA(lambda) || any(lambda < 0))
     stop("`lambda` must be one or more numbers >= 0", call. = FALSE)
   g <- crossprod(w)
-  ev <- eigen(g, symmetric = TRUE, only.values = TRUE)$values
+  scan <- length(lambda) > 1L && all(is.finite(lambda)) && all(lambda > 0)
+  eg <- eigen(g, symmetric = TRUE, only.values = !scan)
+  ev <- eg$values
   v <- NULL
   if (!is.null(variance)) v <- match_variance(variance, rownames(w))
   one <- function(lam) {
@@ -242,6 +244,10 @@ activity_projector <- function(panel, lambda = 5e5, variance = NULL, genes = NUL
                                participation = pr))
   }
   if (length(lambda) > 1L) {
+    if (scan && min(ev) + min(lambda) > 1e-6 * (max(ev) + min(lambda))) {
+      tab <- ridge_grid(w, eg, lambda, v)
+      if (!is.null(tab)) return(tab)
+    }
     tab <- do.call(rbind, lapply(lambda, function(l) one(l)$d))
     rownames(tab) <- NULL
     return(tab)
@@ -254,6 +260,41 @@ activity_projector <- function(panel, lambda = 5e5, variance = NULL, genes = NUL
       if (!is.na(r$d$participation)) paste0(", ", signif(r$d$participation, 3),
                                             " independent readings of ", ncol(w)) else "")
   structure(list(m = r$m, panel = p, lambda = lambda, diagnostics = r$d), class = "activity_projector")
+}
+
+# For a grid, diagnostics alone are returned. In the eigenbasis of W'W,
+# M = U diag(h) U' W' and the null covariance is similar to diag(h) B diag(h).
+# Both Pearson correlation and participation follow from scalar products.
+ridge_grid <- function(w, eg, lambda, v) {
+  u <- eg$vectors
+  d <- pmax(eg$values, 0)
+  n <- length(w)
+  sw <- sum(w)
+  ww <- sum(d) - sw^2 / n
+  if (!is.finite(ww) || ww <= 1e-6 * sum(d)) return(NULL)
+  ab <- colSums(u) * as.vector(crossprod(u, colSums(w)))
+  if (!is.null(v)) {
+    b <- crossprod(sqrt(v) * (w %*% u))
+    bdiag <- diag(b)
+    b2 <- b^2
+  }
+  cr <- pr <- rep(NA_real_, length(lambda))
+  for (i in seq_along(lambda)) {
+    # A common positive factor in h cancels in both diagnostics.
+    h <- (min(d) + lambda[i]) / (d + lambda[i])
+    hh <- h^2
+    sm <- sum(ab * h)
+    mm <- sum(d * hh) - sm^2 / n
+    if (!is.finite(mm) || mm <= 1e-6 * sum(d * hh)) return(NULL)
+    cr[i] <- (sum(d * h) - sm * sw / n) / sqrt(mm) / sqrt(ww)
+    if (!is.null(v)) {
+      tr <- sum(bdiag * hh)
+      if (tr > 0) pr[i] <- tr^2 / sum(hh * (b2 %*% hh))
+    }
+  }
+  data.frame(lambda = unname(lambda), features = ncol(w), genes = nrow(w),
+             eigen_max = max(eg$values), eigen_min = min(eg$values),
+             cor_panel = pmin(1, pmax(-1, cr)), participation = pr)
 }
 
 panel_subset <- function(p, genes, verbose = TRUE) {
@@ -353,8 +394,8 @@ activity_score <- function(projector, x, reference = NULL, group = NULL, chunk =
       warning("fewer than half of the panel genes are in `x`; the scores may not be comparable with others",
               call. = FALSE)
   }
-  m <- m[, have, drop = FALSE]
-  x <- x[have, , drop = FALSE]
+  if (!identical(genes, have)) m <- m[, have, drop = FALSE]
+  if (!identical(rownames(x), have)) x <- x[have, , drop = FALSE]
   if (is.null(chunk)) return(m %*% x)
   chunk <- check_count(chunk, "chunk")
   out <- matrix(0, nrow(m), ncol(x), dimnames = list(rownames(m), colnames(x)))
