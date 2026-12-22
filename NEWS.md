@@ -1,3 +1,12 @@
+# cNMFx 0.3.0
+
+- A second workflow, `activity_*()`, scores a fixed panel of programs or signatures in data that is too shallow to fit usages, and separates what the panel's own geometry produces from what the data adds. See the README.
+  - `activity_panel()`, `activity_projector()` and `activity_score()` build and apply the ridge operator; the projector reports whether `lambda` has left any deconvolution to do, and how many independent readings the panel can give.
+  - `activity_reference()`, `activity_pool()` and `activity_ratio()` build an atlas reference, with one version per left-out group, and express counts against it. Pooling counts into spatial units is exact.
+  - `activity_covariates()`, `activity_markers()`, `activity_variance()` and `activity_residuals()` build and remove composition, depth and transcript quality, and measure the gene variance the geometry null needs.
+  - `activity_geometry()`, `activity_patterns()`, `activity_reproducibility()` and `activity_axes()` find the directions the data adds, factorize them, test them against independent groups and against the geometry null, and turn them into axes that `predict()` scores in other data.
+- `activity_pool()` returns units in the order the labels first appear, not sorted as text, so numeric labels do not come back as 1, 10, 100, 2.
+
 # cNMFx 0.2.1
 
 - `starcat(method = "nnls")` warns when it returns scores with cut-offs or labels, because these were set for `"mu"`.

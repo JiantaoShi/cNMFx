@@ -83,6 +83,74 @@ cnmf_write(fit, "out", "query")
 
 Give raw counts of all genes, and keep the cells you want to compare in one query: genes are scaled by their variation in the query. The three references published with starCAT are known by name. The T-cell lineage labels of TCAT.V1 are included.
 
+## Panel scores where usages cannot be fitted
+
+Spatial data is too shallow to fit usages: the gram matrix of a panel of
+programs is close to singular, and at the depth of one spot or a small tile the
+fit is dominated by noise. The same panel can still be *scored*, which is the
+other end of the same ridge regression. `activity_score()` applies
+`M = (W'W + lambda I)^-1 W'` with `lambda` above every eigenvalue of `W'W`, so
+the operator becomes a weighted score whose variance is bounded. What is given
+up is the claim that the numbers are usages; what is gained is that they can be
+measured at all.
+
+The price is that features sharing genes score together. With gene variances
+`v`, independent gene noise alone produces the score covariance
+`Sigma_G = M diag(v) M'`, and that can be concentrated enough to dominate
+anything in the scores: on a panel of 1170 secreted protein signatures it held
+the equivalent of 6 independent directions out of 1170, and factorizing the raw
+scores recovered the panel rather than any biology. `activity_geometry()`
+measures the data against that null instead, by solving
+`Sigma_O u = mu Sigma_G u` and keeping the directions where the data varies
+more than the panel alone would make it.
+
+```r
+# A panel: a signature matrix, or the consensus programs of several lineages
+panel <- activity_panel(list(T = "T.spectra_score.txt", Mono = "Mono.spectra_score.txt"))
+
+# What each gene sits at across the atlas, leaving each study out in turn
+ref <- activity_reference(sample_counts, group = meta$study)
+
+# Spatial units, by summing counts: this is exact, not an approximation
+tiles <- activity_pool(spot_counts, tile_id, min_spots = 30)
+y <- activity_ratio(tiles, ref, group = tile_study)
+
+# Gene variance within samples, which the null is built from, and its two filters
+gv <- activity_variance(y, tile_sample)
+
+proj <- activity_projector(panel, lambda = 5e5, variance = gv, genes = gv$keep_genes)
+proj                      # cor(M, W') and the independent readings the panel can give
+
+a <- activity_score(proj, y)
+cov <- activity_covariates(tiles, n_spots = attr(tiles, "n_spots"))
+r <- activity_residuals(a, ~ sample + depth + splice + ribo + mito + log_ngene,
+                        data.frame(meta, cov))
+
+geo <- activity_geometry(r, proj, gv, mu_min = 2)
+pat <- activity_patterns(geo, k = 10)
+axes <- activity_axes(pat, geo, projector = proj)
+
+axes$top                  # the features that drive each axis
+axes$length_rank          # the screen for axes that only long features drive
+predict(axes, new_ratio)  # score the axes in other data, or on single spots
+```
+
+Two checks decide whether an axis is real, and both are built in.
+`activity_reproducibility()` fits patterns inside each group of data on its
+own, strictly apart, and compares how well they match one another with the same
+measured on the panel's geometry alone. A result has to beat that null, and a
+raw score panel does not: on the same tiles the observed match was 0.74 and the
+null 0.98. `activity_axes()` then screens for the one artefact that de-geometry
+leaves behind, an axis driven only by the longest features of the panel.
+
+| Setting | Default | Note |
+|---|---|---|
+| `transform` in `activity_panel()` | `"none"` | A panel with no negative loadings cannot contrast one gene against another, and its features then score nearly the same thing: 2 independent readings out of 1045 consensus programs, against 9 for their signed `spectra_score`. Use a signed panel, or `"center"`. |
+| `lambda` | 5e5 | Follows SecAct. Check `cor_panel` and `participation` of `activity_projector()`, and pass several values to compare them; the best `lambda` differs between panels. |
+| `mu_min` | 2 | Twice the variance that gene noise alone would give a direction. Lower values keep more directions but leave fewer groups with enough units to be fitted on their own. |
+| `min_present` | 0.95 | Genes absent from part of the atlas make the reference depend on which samples were measured. |
+| `fold`, `max_share` | 10, 0.25 | A few slides can hold most of the variance of an atlas, and one gene most of a slide. Both filters are reported before anything is dropped. |
+
 ## Settings that matter
 
 | Setting | Default | Note |

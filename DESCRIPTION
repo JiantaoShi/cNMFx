@@ -1,6 +1,6 @@
 Package: cNMFx
 Title: Fast Consensus Non-Negative Matrix Factorization for Single-Cell Data
-Version: 0.2.1
+Version: 0.3.0
 Authors@R: c(
     person("Jiantao", "Shi", role = c("aut", "cre"), email = "jtshi@cmpt.ac.cn"),
     person("Dylan", "Kotliar", role = "cph",
@@ -13,7 +13,11 @@ Description: Finds gene expression programs in single-cell RNA-seq data and
     et al. 2025, <doi:10.1038/s41592-025-02793-1>). The computation is written in
     C and runs on many threads with one shared copy of the data. Given the same
     seed it follows the same solution path as the Python package, and it reads
-    and writes the same result files.
+    and writes the same result files. Where the data is too shallow to fit
+    usages, as in spatial transcriptomics, a fixed panel of programs or
+    signatures can instead be scored by ridge projection, and the covariance
+    that the panel itself induces is separated from the covariance the data
+    adds by a generalized eigendecomposition.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
