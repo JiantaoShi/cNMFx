@@ -201,6 +201,36 @@ KTARGET static double KFN(dist2)(const float *a, const float *b, int m) {
     return out;
 }
 
+typedef double KFN(vd) __attribute__((vector_size(VL * 4), aligned(8), may_alias));
+typedef int64_t KFN(vi) __attribute__((vector_size(VL * 4), aligned(8), may_alias));
+
+KTARGET static void KFN(mix)(int panels, int k, const double *S, int n, const int *on, const double *u,
+                             const double *d, const double *level, double depth, double *change, double *more) {
+    enum { NV = 2 * PANEL / VL };
+    for (int q = 0; q < panels; q++) {
+        KFN(vd) sum[NV], diff[NV];
+        memset(sum, 0, sizeof sum);
+        memset(diff, 0, sizeof diff);
+        for (int a = 0; a < n; a++) {
+            const KFN(vd) *s = (const KFN(vd) *)(S + ((size_t)q * k + on[a]) * PANEL);
+            const double ua = u[on[a]], da = d[on[a]];
+            UNROLL
+            for (int v = 0; v < NV; v++) {
+                sum[v] += ua * s[v];
+                diff[v] += da * s[v];
+            }
+        }
+        const KFN(vd) *l = (const KFN(vd) *)(level + (size_t)q * PANEL);
+        KFN(vd) *c = (KFN(vd) *)(change + (size_t)q * PANEL), *m = (KFN(vd) *)(more + (size_t)q * PANEL);
+        UNROLL
+        for (int v = 0; v < NV; v++) {
+            const KFN(vd) r = diff[v] / (sum[v] + l[v]);
+            c[v] = r;
+            m[v] = (KFN(vd))((KFN(vi))r & (KFN(vi))(r > 0.0)) * sum[v] * depth;
+        }
+    }
+}
+
 #undef BY_WIDTH
 #undef GATHER
 #undef SCATTER

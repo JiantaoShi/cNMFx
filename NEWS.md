@@ -1,3 +1,12 @@
+# cNMFx 0.4.0
+
+- A third workflow, `csm_*()`, asks how much of a difference in cell type abundance a change of expression alone could produce. It changes the expression of cells whose identity is kept, classifies them again, and compares the result with what was observed. See the README.
+  - `csm()` runs the whole analysis: simulated and observed change of every class, patient bootstrap, nulls, doses, and flows between classes.
+  - `csm_markers()` and `csm_classifier()` build marker sets and simple classifiers; any function that labels cells can be tested instead.
+  - `csm_shift()` estimates the change within cell types, stratified by sample and depth, for single genes or for the usages of expression programs. `csm_simulate()` applies it to counts.
+  - `csm_transition()` follows cells between classes, and `csm_decompose()` splits a difference in abundance into composition, state and interaction when independent types are known.
+  - Simulation, classification and the estimate of the change are written in C. Labels are given to each cell as it is changed, so no matrix is built unless a classifier of your own needs one.
+
 # cNMFx 0.3.0
 
 - A second workflow, `activity_*()`, scores a fixed panel of programs or signatures in data that is too shallow to fit usages, and separates what the panel's own geometry produces from what the data adds. See the README.

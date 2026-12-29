@@ -62,3 +62,32 @@ activity_chain <- function(sim, lambda = 5e5, mu_min = 2, min_q = 8L, max_q = 40
   list(tiles = tiles, ref = ref, panel = panel, y = y, gv = gv, proj = proj,
        cov = cov, score = a, resid = r, geometry = geo)
 }
+
+# Two conditions of three cell types. `drift` is the mean fraction by which the
+# profile of type A moves towards type B; the cells of A differ in how far they go.
+simulate_states <- function(reference = c(A = 600, B = 400, C = 300), altered = reference, drift = 0, genes = 300,
+                            samples = 6, depth = 120, paired = TRUE, seed = 1) {
+  set.seed(seed)
+  gn <- sprintf("g%03d", seq_len(genes))
+  base <- rgamma(genes, 0.5)
+  P <- vapply(1:3, function(k) replace(base, (k - 1) * 20 + 1:20, base[(k - 1) * 20 + 1:20] + 3), base)
+  P <- P / rep(colSums(P), each = genes)
+  dimnames(P) <- list(gn, c("A", "B", "C"))
+  one <- function(n, drift, tag, who) {
+    type <- rep(names(n), n)
+    p <- P[, type]
+    if (drift > 0) {
+      a <- type == "A"
+      z <- rbeta(sum(a), 2 * drift, 2 * (1 - drift))
+      p[, a] <- P[, "A"] %o% (1 - z) + P[, "B"] %o% z
+    }
+    x <- matrix(rpois(length(p), p * depth * rep(rlnorm(ncol(p), 0, 0.3), each = genes)), genes,
+                dimnames = list(gn, paste0(tag, seq_len(sum(n)))))
+    list(x = x, type = type, sample = sample(who, sum(n), TRUE))
+  }
+  ids <- paste0("p", seq_len(2 * samples))
+  a <- one(reference, 0, "r", ids[seq_len(samples)])
+  b <- one(altered, drift, "h", if (paired) ids[seq_len(samples)] else ids[samples + seq_len(samples)])
+  list(counts = as(cbind(a$x, b$x), "CsparseMatrix"), type = c(a$type, b$type), sample = c(a$sample, b$sample),
+       condition = rep(c("ref", "alt"), c(sum(reference), sum(altered))), programs = P)
+}

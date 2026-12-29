@@ -9,6 +9,10 @@
 #' data. [cnmf_write()] and [cnmf_read()] exchange results with the Python
 #' versions.
 #'
+#' [csm()] asks how much of a difference in cell type abundance a change of
+#' expression alone could produce, by changing the expression of cells whose
+#' identity is kept and classifying them again.
+#'
 #' @references Kotliar D, et al. Identifying gene expression programs of
 #'   cell-type identity and cellular activity with single-cell RNA-Seq.
 #'   eLife 2019;8:e43803. \doi{10.7554/eLife.43803}

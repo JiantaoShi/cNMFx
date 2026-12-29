@@ -15,6 +15,10 @@ To find programs in one dataset, call \code{\link[=cnmf_prepare]{cnmf_prepare()}
 programs (cGEPs), and \code{\link[=starcat]{starcat()}} infers the usages of known programs in new
 data. \code{\link[=cnmf_write]{cnmf_write()}} and \code{\link[=cnmf_read]{cnmf_read()}} exchange results with the Python
 versions.
+
+\code{\link[=csm]{csm()}} asks how much of a difference in cell type abundance a change of
+expression alone could produce, by changing the expression of cells whose
+identity is kept and classifying them again.
 }
 \references{
 Kotliar D, et al. Identifying gene expression programs of

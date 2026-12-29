@@ -42,7 +42,14 @@ typedef struct {
                       const float *val, float *W, float *H, double l2w, double l2h,
                       int sweeps, work_t *ws, const volatile int *cancel);
     double (*dist2)(const float *a, const float *b, int m);
+    /* Genes in panels of PANEL, shares stored as PANEL x programs x panels. For
+       the usages u and their changes d of the `n` programs `on`:
+       change = (S d) / (S u + level), more = max(change, 0) * (S u) * depth */
+    void (*mix)(int panels, int k, const double *S, int n, const int *on, const double *u, const double *d,
+                const double *level, double depth, double *change, double *more);
 } kernel_t;
+
+#define PANEL 16
 
 const kernel_t *kernel_get(void);
 extern const kernel_t kernel_base;

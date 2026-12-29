@@ -6,6 +6,8 @@ A fast R implementation of consensus non-negative matrix factorization (cNMF) fo
 2. combine the programs of several datasets into consensus programs (cGEPs),
 3. infer the usage of these programs in new data (starCAT).
 
+It also scores fixed panels of programs in data too shallow to fit usages, and tests by counterfactual simulation whether a change of expression could pass for a change of cell type abundance.
+
 The methods are those of the Python packages [cNMF](https://github.com/dylkot/cNMF) (Kotliar et al., eLife 2019) and [starCAT](https://github.com/immunogenomics/starCAT) (Kotliar et al., Nature Methods 2025). The computation is written in C:
 
 - single precision, with AVX-512, AVX2 or NEON instructions chosen at run time
@@ -20,7 +22,7 @@ The methods are those of the Python packages [cNMF](https://github.com/dylkot/cN
 remotes::install_github("JiantaoShi/cNMFx")
 ```
 
-Add `@v0.2.1` to the name for this release instead of the current state of the repository. A C compiler is needed. Reading `.h5ad` files needs the Bioconductor package `rhdf5`, and starCAT score files need `yaml`.
+Add `@v0.4.0` to the name for this release instead of the current state of the repository. A C compiler is needed. Reading `.h5ad` files needs the Bioconductor package `rhdf5`, and starCAT score files need `yaml`.
 
 ## Programs of one dataset
 
@@ -151,6 +153,49 @@ leaves behind, an axis driven only by the longest features of the panel.
 | `min_present` | 0.95 | Genes absent from part of the atlas make the reference depend on which samples were measured. |
 | `fold`, `max_share` | 10, 0.25 | A few slides can hold most of the variance of an atlas, and one gene most of a slide. Both filters are reported before anything is dropped. |
 
+## Could a change of state explain a change of abundance?
+
+Cells are classified by expression and then counted. If a disease changes the
+genes the classification relies on, a class can shrink or grow without any cell
+being lost or gained. `csm()` measures how sensitive a classifier is to this. It
+takes the cells of the reference condition, keeps every cell and its type,
+changes expression within each type by as much as was observed, and classifies
+the cells again.
+
+```r
+fit <- csm(counts, type = meta$cell_type, condition = meta$region, reference = "mild",
+           sample = meta$patient, dose = c(0.5, 1, 1.5, 2, 3))
+fit                 # observed and predicted change of each class, with intervals
+fit$transition      # which class the cells of a growing class came from
+fit$from_type       # and which cell type they are
+fit$check           # does the simulation move the cells as the disease did?
+fit$nulls           # what noise and unspecific changes would produce
+
+# Genes of a program change together
+prog <- cnmf(counts, k = 15)
+csm(counts, meta$cell_type, meta$region, "mild", meta$patient, engine = "program", programs = prog)
+
+# Test another classifier, such as your own annotation workflow
+csm(counts, meta$cell_type, meta$region, "mild", meta$patient, classifier = function(x) my_labels(x))
+```
+
+- `ratio` is the predicted divided by the observed change. It tells how much this
+  model of a change of state is *able* to produce. It is not the fraction of
+  misclassified cells, and it does not exclude real loss or gain of cells.
+- Which cells change matters as much as how much each gene changes, and the rates
+  of single genes do not tell. With the default, genes change independently of one
+  another, which usually moves too few cells. Report the range with
+  `coupling = 1`, or use programs.
+- `summary$state` is the same quantity measured in the altered cells with their
+  given types. A large difference to `predicted` means that the simulation does
+  not fit.
+- The given types must be better than the classifier under test. If they were
+  derived from expression in the altered condition, the change within types is
+  usually underestimated. In simulations with known identities the prediction
+  reached 70-110% of the true error with the true types, but only 30-70% with
+  types from clustering or label transfer. `tipping` tells how much larger the
+  change would have to be to produce all of the observed one.
+
 ## Settings that matter
 
 | Setting | Default | Note |
@@ -199,6 +244,19 @@ Merging was compared with starCAT 1.0.10 on eight collections of 11 to 101 datas
 Projection was compared on 30,880 T cells. The normalized usages differ by at most 1e-5, and all scores and lineage labels of TCAT.V1 are identical. With 223 cGEPs it takes 12 s instead of 38 s on 16 threads; with the 52 programs of TCAT.V1 it takes 6 s instead of 3 s.
 
 From raw counts of five datasets to usages in a sixth one, with this package alone: 188 of 188 programs match the Python runs (r > 0.99), and the usages of the 24 cGEPs correlate with a median r of 0.999.
+
+`csm()` with 200 bootstrap draws and 40 other simulations, on a server with AVX2:
+
+| Cells | Genes of the classifier | Simulation | 1 thread | 8 threads |
+|---|---|---|---|---|
+| 17,090 | 126 | independent genes | 4.4 s | 2.2 s |
+| 17,090 | 126 | coupled genes | 4.0 s | 2.0 s |
+| 17,090 | 126 | 15 programs | 9.8 s | 3.8 s |
+| 80,656 | 33 | independent genes | 8.5 s | 3.1 s |
+| 80,656 | 33 | 10 programs | 20.6 s | 4.7 s |
+| 17,090 | 10,475 | 15 programs | | 43 s |
+
+This is 5 to 11 times faster on one thread than the same method written in R, which the tests keep as a reference. Estimated changes are identical, and simulated ones agree within the noise of the simulation. A classifier of your own takes longer, because it needs the matrix of every simulated version.
 
 ## Citation
 

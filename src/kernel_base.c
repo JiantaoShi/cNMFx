@@ -4,4 +4,4 @@
 #define KTARGET 
 #include "kernel_impl.h"
 
-const kernel_t kernel_base = {"base", VL, gram_base, iterate_base, dist2_base};
+const kernel_t kernel_base = {"base", VL, gram_base, iterate_base, dist2_base, mix_base};
