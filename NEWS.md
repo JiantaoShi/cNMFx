@@ -1,3 +1,20 @@
+# cNMFx 0.5.1
+
+* `activity_field()`: the null for a shared direction existing at all is now a
+  surrogate of each member rather than a rigid shift of it, and the option is
+  named `surrogate_members`. On a Visium lattice only points whose row and
+  column share a parity exist, so half of all offsets matched no point and the
+  rest left a large part of the section unmatched; filling those positions
+  flattened the surrogate field, which found no region whatever the data said
+  and made the comparison look stronger than it was. The surrogate keeps each
+  member's own values and reproduces its correlation over the neighbour graph,
+  and every point keeps a value. On a colorectal section the member coherence
+  of the null moves from 0.23, an artefact of the fill, to 0.50, which is what
+  unrelated members should give; the observed value is unchanged.
+* `activity_field()`: the shifts behind `shift_score` and `covariates` now draw
+  an offset that the lattice can match, so a replicate is no longer wasted half
+  the time.
+
 # cNMFx 0.5.0
 
 - `activity_field()` asks which way a combination of programs increases at a given place, which the rest of the `activity_*()` workflow never says: everything else it reports is scalar. The members of an axis are the programs reaching half of its squared loading, each signed by its loading, and the field is their loading-weighted mean gradient. A region is a connected set of points where that field's signal-to-noise ratio clears a threshold.

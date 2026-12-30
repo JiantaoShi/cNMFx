@@ -181,7 +181,7 @@ of members ordering correctly on their own.
 
 | Null | Question | What it preserves |
 |---|---|---|
-| `shift_members` | Is there a shared direction at all? | each member's own spatial structure |
+| `surrogate_members` | Is there a shared direction at all? | each member's own spatial structure |
 | `shift_score` | Is the held-out slope this map's? | the frozen region and field |
 | `covariates` | Is this the direction the cell mixture runs in? | the field, against shifted covariates |
 

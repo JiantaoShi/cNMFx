@@ -138,10 +138,15 @@ print.activity_gradient <- function(x, ...) {
 #' and the split is made here.
 #'
 #' Three nulls answer three different questions and are not interchangeable.
-#' `shift_members` moves each member's values by its own random permutation of
-#' the points, which keeps every member's own spatial structure and destroys
-#' only the agreement between them: that is the null for a shared direction
-#' existing at all. `shift_score` keeps the region and the field and runs the
+#' `surrogate_members` replaces each member's map by a surrogate of itself: its
+#' own values, laid out so that the surrogate carries the member's own
+#' correlation over the neighbour graph. Every member keeps its spatial
+#' structure and only the agreement between them goes, which is the null for a
+#' shared direction existing at all. A rigid shift of each member was used
+#' before version 0.5.1 and is wrong on a Visium lattice, where only points
+#' whose row and column share a parity exist: half of all offsets match no
+#' point at all and the rest have to be filled, so the surrogate field is
+#' flattened and finds no region whatever the data say. `shift_score` keeps the region and the field and runs the
 #' held-out test against a permuted score: that is the null for the held-out
 #' slope. `covariates`, when given, are differentiated by the same operators
 #' and the angle between the field and their leading gradient is reported
@@ -175,7 +180,7 @@ print.activity_gradient <- function(x, ...) {
 #'   `NULL` uses the radius of `gradient`, so that the test spans the same
 #'   neighbourhood the field was fitted over. The adjacency, which is much
 #'   smaller, grows the regions and is not used here.
-#' @param nulls Which nulls to run: any of `"shift_members"`, `"shift_score"`
+#' @param nulls Which nulls to run: any of `"surrogate_members"`, `"shift_score"`
 #'   and `"covariates"`, or `"none"`.
 #' @param replicates Permutations per null.
 #' @param coherence How a member is compared with the field it belongs to.
@@ -197,7 +202,7 @@ activity_field <- function(x, loading, gradient = NULL, coords = NULL,
                            member_range = c(5L, 25L), snr_min = 2,
                            min_region = 60L, min_slope = 0.05, slope_unit = 100,
                            min_pairs = 100L, pair_radius = NULL,
-                           nulls = c("shift_members", "shift_score", "covariates"),
+                           nulls = c("surrogate_members", "shift_score", "covariates"),
                            replicates = 10L, coherence = c("leave_one_out", "included"),
                            seed = 1L, verbose = TRUE) {
   coherence <- match.arg(coherence)
@@ -212,7 +217,7 @@ activity_field <- function(x, loading, gradient = NULL, coords = NULL,
     stop("only ", length(keep), " features are shared by `x` and `loading`", call. = FALSE)
   n <- ncol(x)
   nulls <- if (identical(nulls, "none")) character(0) else
-    match.arg(nulls, c("shift_members", "shift_score", "covariates"), several.ok = TRUE)
+    match.arg(nulls, c("surrogate_members", "shift_score", "covariates"), several.ok = TRUE)
   if (!is.null(seed)) set.seed(seed)
 
   if (is.null(gradient)) {
@@ -395,6 +400,47 @@ field_leading <- function(gradient, z) {
   cbind(g$x[k], g$y[k])
 }
 
+# The correlation of a map over the neighbour pairs, which is what a surrogate
+# of it has to reproduce.
+field_pair_cor <- function(graph, v) {
+  if (length(graph$pi) < 10L) return(0)
+  r <- suppressWarnings(stats::cor(v[graph$pi], v[graph$pj]))
+  if (is.finite(r)) r else 0
+}
+
+# A surrogate of a member's map: the member's own values, laid out so that the
+# surrogate carries the member's own spatial correlation and every point still
+# has a value. White noise is smoothed over the neighbour graph until it
+# reaches the member's correlation, then the member's values are put back by
+# rank. A rigid shift cannot serve here. On a Visium lattice only points whose
+# row and column share a parity exist, so half of all offsets match nothing at
+# all, an offset that does match carries a large part of the section off the
+# tissue, and filling those positions with zeros flattens the surrogate field
+# until it finds no region by construction, which inflates the comparison
+# instead of testing it.
+field_surrogate <- function(graph, v, target, max_steps = 50L) {
+  n <- length(v)
+  z <- stats::rnorm(n)
+  for (s in seq_len(max_steps)) {
+    if (field_pair_cor(graph, z) >= target) break
+    nb <- numeric(n)
+    sm <- rowsum(z[graph$j], graph$i, reorder = TRUE)
+    nb[as.integer(rownames(sm))] <- sm[, 1L]
+    nb <- nb / graph$deg
+    nb[graph$deg == 0] <- z[graph$deg == 0]
+    z <- (z + nb) / 2
+  }
+  sort(v)[rank(z, ties.method = "first")]
+}
+
+# The neighbour pairs of a gradient, as the surrogate needs them.
+field_graph <- function(gradient) {
+  i <- rep(seq_len(length(gradient$ptr) - 1L), diff(gradient$ptr))
+  j <- gradient$idx + 1L
+  k <- i < j
+  list(i = i, j = j, pi = i[k], pj = j[k], deg = diff(gradient$ptr))
+}
+
 # A permutation of the point values that keeps each one's spatial structure:
 # a rigid shift of the coordinates with wraparound, as a permutation index.
 field_shift <- function(xy) {
@@ -405,11 +451,21 @@ field_shift <- function(xy) {
   })
   nr <- apply(r, 2L, max)
   if (any(nr < 3L)) return(sample.int(nrow(xy)))
-  d <- vapply(nr, function(m) sample.int(max(2L, m %/% 2L), 1L) * sample(c(-1L, 1L), 1L), 1L)
   key <- (r[, 1L] - 1L) * (nr[2L] + 1L) + (r[, 2L] - 1L)
-  shifted <- (((r[, 1L] - 1L + d[1L]) %% nr[1L])) * (nr[2L] + 1L) +
-             (((r[, 2L] - 1L + d[2L]) %% nr[2L]))
-  match(shifted, key)
+  # On a lattice where only some combinations of row and column exist, a
+  # Visium slide among them, many offsets match almost no point and the
+  # replicate is then wasted. Draw until enough of the points find a partner.
+  best <- NULL; bestn <- -1L
+  for (try in seq_len(20L)) {
+    d <- vapply(nr, function(m) sample.int(max(2L, m %/% 2L), 1L) * sample(c(-1L, 1L), 1L), 1L)
+    shifted <- (((r[, 1L] - 1L + d[1L]) %% nr[1L])) * (nr[2L] + 1L) +
+               (((r[, 2L] - 1L + d[2L]) %% nr[2L]))
+    pm <- match(shifted, key)
+    hit <- sum(!is.na(pm))
+    if (hit > bestn) { best <- pm; bestn <- hit }
+    if (hit >= 0.25 * nrow(xy)) return(pm)
+  }
+  best
 }
 
 field_one <- function(axis, w, xs, z, gradient, pairs, dxy, comp, D, H,
@@ -434,15 +490,15 @@ field_one <- function(axis, w, xs, z, gradient, pairs, dxy, comp, D, H,
   cosc <- if (!is.null(comp)) field_cos(fl, inR, comp) else NA_real_
 
   nreg_null <- coh_null <- agree_null <- cos_null <- NA_real_
-  if ("shift_members" %in% nulls) {
-    # each member moves by its own shift: every member keeps its own spatial
-    # structure and only the agreement between members is destroyed
+  if ("surrogate_members" %in% nulls) {
+    # each member is replaced by a surrogate of itself: every member keeps its
+    # own values and its own spatial correlation, and only the agreement
+    # between members goes
+    graph <- field_graph(gradient)
+    tgt <- apply(S, 2L, function(v) field_pair_cor(graph, v))
     v <- vapply(seq_len(replicates), function(r) {
       Sr <- S
-      for (q in seq_len(ncol(Sr))) {
-        pm <- field_shift(gradient$coords)
-        Sr[, q] <- ifelse(is.na(pm), 0, Sr[pm, q])
-      }
+      for (q in seq_len(ncol(Sr))) Sr[, q] <- field_surrogate(graph, S[, q], tgt[q])
       f2 <- field_build(gradient, Sr, aw, loo)
       r2 <- field_regions(gradient, f2, snr_min, min_region)
       in2 <- r2$label %in% r2$keep

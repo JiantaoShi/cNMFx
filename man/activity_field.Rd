@@ -21,7 +21,7 @@ activity_field(
   slope_unit = 100,
   min_pairs = 100L,
   pair_radius = NULL,
-  nulls = c("shift_members", "shift_score", "covariates"),
+  nulls = c("surrogate_members", "shift_score", "covariates"),
   replicates = 10L,
   coherence = c("leave_one_out", "included"),
   seed = 1L,
@@ -68,7 +68,7 @@ coordinates.}
 neighbourhood the field was fitted over. The adjacency, which is much
 smaller, grows the regions and is not used here.}
 
-\item{nulls}{Which nulls to run: any of \code{"shift_members"}, \code{"shift_score"}
+\item{nulls}{Which nulls to run: any of \code{"surrogate_members"}, \code{"shift_score"}
 and \code{"covariates"}, or \code{"none"}.}
 
 \item{replicates}{Permutations per null.}
@@ -120,10 +120,15 @@ observed difference in score on the difference the field predicts. Pass
 and the split is made here.
 
 Three nulls answer three different questions and are not interchangeable.
-\code{shift_members} moves each member's values by its own random permutation of
-the points, which keeps every member's own spatial structure and destroys
-only the agreement between them: that is the null for a shared direction
-existing at all. \code{shift_score} keeps the region and the field and runs the
+\code{surrogate_members} replaces each member's map by a surrogate of itself: its
+own values, laid out so that the surrogate carries the member's own
+correlation over the neighbour graph. Every member keeps its spatial
+structure and only the agreement between them goes, which is the null for a
+shared direction existing at all. A rigid shift of each member was used
+before version 0.5.1 and is wrong on a Visium lattice, where only points
+whose row and column share a parity exist: half of all offsets match no
+point at all and the rest have to be filled, so the surrogate field is
+flattened and finds no region whatever the data say. \code{shift_score} keeps the region and the field and runs the
 held-out test against a permuted score: that is the null for the held-out
 slope. \code{covariates}, when given, are differentiated by the same operators
 and the angle between the field and their leading gradient is reported

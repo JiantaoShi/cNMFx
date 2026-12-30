@@ -208,3 +208,49 @@ test_that("a neighbourhood on a line gives no fit", {
   op2 <- activity_gradient(xy, radius = 50, min_neighbours = 3L)
   expect_true(any(op2$fitted))
 })
+
+test_that("the member surrogate keeps a member's spatial structure and calibrates the null", {
+  skip_on_cran()
+  set.seed(31)
+  # A Visium-style lattice, where only same-parity positions exist: the lattice
+  # that made a rigid shift of each member useless.
+  g <- expand.grid(col = 0:39, row = 0:39)
+  g <- g[(g$col + g$row) %% 2L == 0L, ]
+  xy <- cbind(g$col * 50, g$row * 100 * sqrt(3) / 2)
+  n <- nrow(xy); m <- 12L
+  op <- activity_gradient(xy, radius = 250, bandwidth = 125)
+  gr <- cNMFx:::field_graph(op)
+
+  # members that are patchy but share nothing: a smooth bump each, in its own
+  # random place, so no direction is common to them
+  S <- vapply(seq_len(m), function(q) {
+    c0 <- xy[sample.int(n, 1L), ]
+    as.numeric(exp(-rowSums(sweep(xy, 2L, c0)^2) / (2 * 400^2)))
+  }, numeric(n))
+  tgt <- apply(S, 2L, function(v) cNMFx:::field_pair_cor(gr, v))
+  sur <- vapply(seq_len(m), function(q) cNMFx:::field_surrogate(gr, S[, q], tgt[q]), numeric(n))
+
+  # the surrogate keeps every point, the member's own values and its clumpiness
+  expect_false(any(is.na(sur)))
+  expect_equal(sort(sur[, 1L]), sort(S[, 1L]))
+  scor <- vapply(seq_len(m), function(q) cNMFx:::field_pair_cor(gr, sur[, q]), 0)
+  expect_true(all(scor > 0.5 * tgt))
+  expect_true(mean(scor) > 0.5)
+
+  # and unrelated members agree with the field rebuilt without them at a half
+  aw <- rep(1 / m, m)
+  co <- cNMFx:::field_build(op, sur, aw, loo = TRUE)$coherence
+  expect_lt(abs(mean(co[is.finite(co)]) - 0.5), 0.06)
+  ci <- cNMFx:::field_build(op, sur, aw, loo = FALSE)$coherence
+  expect_gt(mean(ci[is.finite(ci)]), 0.52)   # the self-inclusion bias
+})
+
+test_that("a lattice-aware shift matches a usable share of the points", {
+  set.seed(7)
+  g <- expand.grid(col = 0:29, row = 0:29)
+  g <- g[(g$col + g$row) %% 2L == 0L, ]
+  xy <- cbind(g$col * 50, g$row * 100 * sqrt(3) / 2)
+  hit <- vapply(seq_len(40), function(i) mean(!is.na(cNMFx:::field_shift(xy))), 0)
+  expect_true(all(hit > 0.2))
+  expect_gt(median(hit), 0.4)
+})
