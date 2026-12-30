@@ -9,7 +9,7 @@ csm_simulate(
   type,
   shift,
   scale = 1,
-  coupling = 0,
+  coupling = NULL,
   features = NULL,
   threads = cnmf_threads()
 )
@@ -26,7 +26,9 @@ are left as they are.}
 and 2 twice as much (on the logit scale for detection rates, the log scale
 for means, and the usage scale for programs).}
 
-\item{coupling}{Between 0 and 1, see above. Only for changes of detection.}
+\item{coupling}{Between 0 and 1, see above. Only changes of detection rates can
+be coupled. By default 1 for these and 0 for means and programs. Before
+version 0.6.0 the default was always 0.}
 
 \item{features}{Genes or programs that change; all of \code{shift} by default.}
 
@@ -51,9 +53,12 @@ The detection rates of single genes do not say \emph{which} cells change.
 \code{coupling = 0} lets every gene pick its cells independently: all cells of a
 type change a little. With \code{coupling = 1} the same cells change in all genes:
 some change completely and others not at all. The detection rates after the
-change are the same in both cases, but the labels can be very different, so it
-is worth reporting a range. With \code{engine = "program"} the data decide, because
-the genes of a program change together.
+change are the same in both cases, but the labels can be very different. The
+default is 1, because a cell that changes its state usually loses many markers
+at once; genes that change independently hardly move any cell across the border
+between two classes. If all cells of a type change a little, 1 can be too much,
+and 0 gives the other end of the range. With \code{engine = "program"} the data
+decide, because the genes of a program change together.
 
 The random numbers are started from the generator of R, so \code{\link[=set.seed]{set.seed()}} makes
 a simulation repeatable.

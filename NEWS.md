@@ -1,3 +1,10 @@
+# cNMFx 0.6.0
+
+- **The default of `coupling` has changed, so `csm()` and `csm_simulate()` give other results than before unless `coupling` was given.** Changes of detection rates (`engine = "gene"`, `measure = "detection"`, the default engine) are now coupled: the same cells change in all genes. Before, every gene picked its cells on its own, which hardly moves any cell across the border between two classes when a cell that changes its state loses many markers at once.
+  - Write `coupling = 0` to get the results of earlier versions. Calls that give `coupling` are not affected, nor are programs and means, which cannot be coupled and stay as they were.
+  - `coupling = 1` can be too much if all cells of a type change a little. `coupling = 0` gives the other end of the range.
+  - The printed result and `settings$coupling` say which value was used.
+
 # cNMFx 0.5.1
 
 * `activity_field()`: the null for a shared direction existing at all is now a

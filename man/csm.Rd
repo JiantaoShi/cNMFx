@@ -16,7 +16,7 @@ csm(
   measure = c("detection", "mean"),
   programs = NULL,
   features = NULL,
-  coupling = 0,
+  coupling = NULL,
   dose = NULL,
   n_sim = 20L,
   n_boot = 200L,
@@ -67,7 +67,10 @@ genes x programs in units of expression (such as TPM, not z-scores).}
 \item{features}{Genes or programs that change. All others are left as they
 are, which shows what a few of them do alone.}
 
-\item{coupling}{See \code{\link[=csm_simulate]{csm_simulate()}}.}
+\item{coupling}{Do the same cells change in all genes (1), or does each gene
+pick its cells independently (0)? See \code{\link[=csm_simulate]{csm_simulate()}}. By default 1 for
+changes of detection rates, and 0 for means and programs, which cannot be
+coupled. Before version 0.6.0 the default was always 0.}
 
 \item{dose}{Optional multiples of the change to try as well.}
 

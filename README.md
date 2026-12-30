@@ -226,9 +226,11 @@ csm(counts, meta$cell_type, meta$region, "mild", meta$patient, classifier = func
   model of a change of state is *able* to produce. It is not the fraction of
   misclassified cells, and it does not exclude real loss or gain of cells.
 - Which cells change matters as much as how much each gene changes, and the rates
-  of single genes do not tell. With the default, genes change independently of one
-  another, which usually moves too few cells. Report the range with
-  `coupling = 1`, or use programs.
+  of single genes do not tell. By default the same cells change in all genes
+  (`coupling = 1`), as when a cell that changes its state loses many markers at
+  once. With `coupling = 0` every gene picks its cells on its own, which usually
+  moves too few cells; this was the default before version 0.6.0. Report both if
+  the range matters, or use programs.
 - `summary$state` is the same quantity measured in the altered cells with their
   given types. A large difference to `predicted` means that the simulation does
   not fit.

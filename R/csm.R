@@ -53,7 +53,10 @@
 #'   reference cells with [csm_markers()].
 #' @param shift The change to apply, from [csm_shift()], for instance one
 #'   estimated in other patients. By default it is estimated from `counts`.
-#' @param coupling See [csm_simulate()].
+#' @param coupling Do the same cells change in all genes (1), or does each gene
+#'   pick its cells independently (0)? See [csm_simulate()]. By default 1 for
+#'   changes of detection rates, and 0 for means and programs, which cannot be
+#'   coupled. Before version 0.6.0 the default was always 0.
 #' @param dose Optional multiples of the change to try as well.
 #' @param n_sim Number of simulations, also for each null and each dose.
 #' @param n_boot Number of bootstrap draws; 0 for none.
@@ -94,7 +97,7 @@
 #' @export
 csm <- function(counts, type, condition, reference, sample = NULL, classifier = NULL, shift = NULL,
                 engine = c("gene", "program"), measure = c("detection", "mean"), programs = NULL, features = NULL,
-                coupling = 0, dose = NULL, n_sim = 20L, n_boot = 200L, nulls = c("permuted", "matched", "shuffled"),
+                coupling = NULL, dose = NULL, n_sim = 20L, n_boot = 200L, nulls = c("permuted", "matched", "shuffled"),
                 controls = NULL, weight = c("sample", "cell"), depth = NULL, bins = 4L, min_cells = 80L,
                 min_sample = 20L, min_change = 1, seed = 14L, threads = cnmf_threads(), verbose = TRUE) {
   engine <- if (is.null(shift)) match.arg(engine) else shift$engine
@@ -105,11 +108,8 @@ csm <- function(counts, type, condition, reference, sample = NULL, classifier = 
   min_cells <- check_count(min_cells, "min_cells")
   min_sample <- check_count(min_sample, "min_sample")
   min_change <- check_number(min_change, "min_change")
-  coupling <- check_number(coupling, "coupling")
   threads <- check_count(threads, "threads")
-  if (coupling > 1) stop("`coupling` must not exceed 1", call. = FALSE)
-  if (coupling > 0 && (engine != "gene" || measure != "detection"))
-    stop("`coupling` needs a shift of detection rates", call. = FALSE)
+  coupling <- check_coupling(coupling, engine, measure)
   if (!is.null(dose)) dose <- sort(unique(vapply(dose, check_number, 0, name = "dose")))
   counts <- as_counts(counts)
   d <- csm_design(counts, type, condition, reference, sample, depth, bins)

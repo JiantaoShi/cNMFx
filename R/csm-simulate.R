@@ -17,9 +17,12 @@
 #' `coupling = 0` lets every gene pick its cells independently: all cells of a
 #' type change a little. With `coupling = 1` the same cells change in all genes:
 #' some change completely and others not at all. The detection rates after the
-#' change are the same in both cases, but the labels can be very different, so it
-#' is worth reporting a range. With `engine = "program"` the data decide, because
-#' the genes of a program change together.
+#' change are the same in both cases, but the labels can be very different. The
+#' default is 1, because a cell that changes its state usually loses many markers
+#' at once; genes that change independently hardly move any cell across the border
+#' between two classes. If all cells of a type change a little, 1 can be too much,
+#' and 0 gives the other end of the range. With `engine = "program"` the data
+#' decide, because the genes of a program change together.
 #'
 #' The random numbers are started from the generator of R, so [set.seed()] makes
 #' a simulation repeatable.
@@ -31,21 +34,20 @@
 #' @param scale How much of the change to apply: 0 is none, 1 the estimated one,
 #'   and 2 twice as much (on the logit scale for detection rates, the log scale
 #'   for means, and the usage scale for programs).
-#' @param coupling Between 0 and 1, see above. Only for changes of detection.
+#' @param coupling Between 0 and 1, see above. Only changes of detection rates can
+#'   be coupled. By default 1 for these and 0 for means and programs. Before
+#'   version 0.6.0 the default was always 0.
 #' @param features Genes or programs that change; all of `shift` by default.
 #' @param threads Number of threads for fitting usages.
 #' @return Counts of the same genes and cells, as a sparse matrix.
 #' @seealso [csm()]
 #' @export
-csm_simulate <- function(counts, type, shift, scale = 1, coupling = 0, features = NULL, threads = cnmf_threads()) {
+csm_simulate <- function(counts, type, shift, scale = 1, coupling = NULL, features = NULL, threads = cnmf_threads()) {
   check_class_of(shift, "csm_shift", "shift")
   counts <- as_counts(counts)
   type <- cell_vector(type, "type", ncol(counts))
   scale <- check_number(scale, "scale")
-  coupling <- check_number(coupling, "coupling")
-  if (coupling > 1) stop("`coupling` must not exceed 1", call. = FALSE)
-  if (coupling > 0 && !identical(shift$measure, "detection"))
-    stop("`coupling` needs a shift of detection rates", call. = FALSE)
+  coupling <- check_coupling(coupling, shift$engine, shift$measure)
   if (shift$engine == "gene") {
     if (!is.null(features)) features <- check_features(features, rownames(shift$from))
     if (!any(rownames(shift$from) %in% rownames(counts))) stop("`counts` has none of the genes of `shift`", call. = FALSE)
@@ -60,6 +62,16 @@ csm_simulate <- function(counts, type, shift, scale = 1, coupling = 0, features 
   }
   simulate_programs(counts, type, shift, usage, scale, features,
                     total = as.vector(Matrix::colSums(counts[shift$programs$genes, , drop = FALSE])))
+}
+
+# Only changes of detection rates can be coupled, and they are unless told otherwise
+check_coupling <- function(coupling, engine, measure) {
+  can <- engine == "gene" && identical(measure, "detection")
+  if (is.null(coupling)) return(as.numeric(can))
+  coupling <- check_number(coupling, "coupling")
+  if (coupling > 1) stop("`coupling` must not exceed 1", call. = FALSE)
+  if (coupling > 0 && !can) stop("`coupling` needs a shift of detection rates", call. = FALSE)
+  coupling
 }
 
 check_class_of <- function(x, class, name) {

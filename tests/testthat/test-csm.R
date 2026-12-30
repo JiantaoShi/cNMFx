@@ -166,10 +166,37 @@ test_that("csm tells a change of state from a change of composition", {
 })
 
 test_that("independent genes move fewer cells than coupled ones", {
-  free <- run(drift)
+  free <- run(drift, coupling = 0)
   tied <- run(drift, coupling = 1)
   expect_lt(abs(pick(free, "predicted")), abs(pick(free, "state")))
   expect_gt(abs(pick(tied, "predicted")), 2 * abs(pick(free, "predicted")))
+})
+
+test_that("changes of detection are coupled by default, and nothing else is", {
+  a <- run(drift)
+  expect_equal(a$settings$coupling, 1)
+  expect_equal(a$summary, run(drift, coupling = 1)$summary)
+  expect_output(print(a), "detection, coupling 1")
+  # Means and programs cannot be coupled: the default must not stop them
+  m <- run(drift, measure = "mean")
+  expect_equal(m$settings$coupling, 0)
+  expect_equal(m$summary, run(drift, measure = "mean", coupling = 0)$summary)
+  p <- run(drift, engine = "program", programs = drift$programs)
+  expect_equal(p$settings$coupling, 0)
+  expect_equal(p$summary, run(drift, engine = "program", programs = drift$programs, coupling = 0)$summary)
+  expect_error(run(drift, engine = "program", programs = drift$programs, coupling = 1), "detection")
+  expect_error(run(drift, coupling = 1.5), "must not exceed 1")
+
+  # A given shift decides, not the arguments, and csm_simulate() follows the same rule
+  i <- drift$condition == "ref"
+  go <- function(s, ...) { set.seed(4); csm_simulate(drift$counts[, i], drift$type[i], s, ..., threads = 1) }
+  s <- csm_shift(drift$counts, drift$type, drift$condition, "ref", drift$sample)
+  expect_equal(run(drift, shift = s)$settings$coupling, 1)
+  expect_equal(go(s), go(s, coupling = 1))
+  expect_false(isTRUE(all.equal(go(s), go(s, coupling = 0))))
+  s <- csm_shift(drift$counts, drift$type, drift$condition, "ref", drift$sample, measure = "mean")
+  expect_equal(run(drift, shift = s)$settings$coupling, 0)
+  expect_equal(go(s), go(s, coupling = 0))
 })
 
 test_that("csm gives the same result for any number of threads, and reports all parts", {
@@ -177,7 +204,9 @@ test_that("csm gives the same result for any number of threads, and reports all 
   expect_setequal(unique(a$nulls$null), c("permuted", "matched", "shuffled"))
   expect_true(all(a$summary$observed_lo <= a$summary$observed_hi))
   expect_true(all(a$summary$difference == a$summary$composition + a$summary$state + a$summary$interaction))
-  expect_gt(pick(a, "tipping"), 1)
+  # Coupled genes move more cells than were observed here, independent ones too few
+  expect_lt(pick(a, "tipping"), 1)
+  expect_gt(pick(run(drift, coupling = 0, dose = c(0.5, 1, 3)), "tipping"), 1)
   expect_equal(nrow(a$by_sample), 18)
   expect_output(print(a), "not a rate of misclassification")
   set.seed(5)
