@@ -1,6 +1,6 @@
 Package: cNMFx
 Title: Fast Consensus Non-Negative Matrix Factorization for Single-Cell Data
-Version: 0.4.0
+Version: 0.5.0
 Authors@R: c(
     person("Jiantao", "Shi", role = c("aut", "cre"), email = "jtshi@cmpt.ac.cn"),
     person("Dylan", "Kotliar", role = "cph",
@@ -19,7 +19,10 @@ Description: Finds gene expression programs in single-cell RNA-seq data and
     that the panel itself induces is separated from the covariance the data
     adds by a generalized eigendecomposition. Counterfactual simulation measures
     how much of a difference in cell type abundance between two conditions a
-    change of expression alone could produce for a given cell classifier.
+    change of expression alone could produce for a given cell classifier. On
+    data with coordinates, the local direction in which a combination of
+    programs increases is estimated as a field over the points and tested on a
+    held-out half of them.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 4.0.0)

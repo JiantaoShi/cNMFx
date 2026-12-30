@@ -153,6 +153,49 @@ leaves behind, an axis driven only by the longest features of the panel.
 | `min_present` | 0.95 | Genes absent from part of the atlas make the reference depend on which samples were measured. |
 | `fold`, `max_share` | 10, 0.25 | A few slides can hold most of the variance of an atlas, and one gene most of a slide. Both filters are reported before anything is dropped. |
 
+## Which way does an axis increase here?
+
+Everything above is scalar: where an axis is high, which axes sit together.
+`activity_field()` adds the vector statement, on data with coordinates.
+
+```r
+op <- activity_gradient(coords, radius = 250)      # the plane fit, once
+fld <- activity_field(spot_scores, axes, gradient = op,
+                      covariates = compartment_shares)
+fld$summary    # per axis: regions, coverage, slope, held-out accuracy, nulls
+fld$field$L1   # per point: the unit direction, the signal-to-noise ratio, the region
+```
+
+The members of an axis are the features reaching half of its squared loading,
+each signed by its loading, and the field is their loading-weighted mean
+gradient. Signing them is the point: with non-negative members an axis and its
+opposite come out as two fields pointing opposite ways. Because the gradient is
+linear, the field is the gradient of the weighted member score, so it costs one
+pass however many members there are.
+
+Points are split into a discovery and a held-out half by pairing each with a
+neighbour, so both halves cover the whole area at about half its density. The
+field is built on the discovery half, frozen, and tested once on adjacent
+held-out pairs: a slope, a fraction of pairs ordered correctly, and a majority
+of members ordering correctly on their own.
+
+| Null | Question | What it preserves |
+|---|---|---|
+| `shift_members` | Is there a shared direction at all? | each member's own spatial structure |
+| `shift_score` | Is the held-out slope this map's? | the frozen region and field |
+| `covariates` | Is this the direction the cell mixture runs in? | the field, against shifted covariates |
+
+Read the angle against `chance_cos`, which the result carries: two unrelated
+directions in a plane already have a mean absolute cosine of `2 / pi`, about
+0.637, so an observed 0.67 is a small excess and not an alignment.
+
+| Setting | Default | Note |
+|---|---|---|
+| `radius`, `bandwidth` | none, half the radius | The neighbourhood the plane is fitted over. On Visium, 250 um takes in two rings. |
+| `adjacency` | the sixth nearest point, plus 5% | Grows the regions. The nearest point alone will not do: on a hexagonal lattice whose rows are closer than its columns it joins a spot to its two horizontal neighbours only, and regions come out one row thick. |
+| `snr_min`, `min_region` | 2, 60 | A point joins a region at this signal-to-noise ratio; a region needs this many points. Under pure noise a point still passes 2 with probability `exp(-2)`, so regions form by chance and the held-out test, not the region count, is the claim. |
+| `coherence` | `"leave_one_out"` | A member is part of the field, so comparing it with the whole field counts its own contribution twice. |
+
 ## Could a change of state explain a change of abundance?
 
 Cells are classified by expression and then counted. If a disease changes the

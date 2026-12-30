@@ -82,6 +82,10 @@ SEXP C_csm_move(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 SEXP C_csm_overlap(SEXP, SEXP, SEXP, SEXP);
 SEXP C_csm_rates(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 SEXP C_sum_by(SEXP, SEXP, SEXP);
+SEXP C_field_neighbours(SEXP, SEXP, SEXP, SEXP);
+SEXP C_field_operators(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+SEXP C_field_gradient(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+SEXP C_field_components(SEXP, SEXP, SEXP);
 
 #define DEF(f, n) {#f, (DL_FUNC)&f, n}
 static const R_CallMethodDef calls[] = {
@@ -91,7 +95,9 @@ static const R_CallMethodDef calls[] = {
     DEF(C_csm_scale, 5), DEF(C_csm_steps, 5), DEF(C_csm_move, 6), DEF(C_csm_overlap, 4), DEF(C_csm_rates, 8), DEF(C_sum_by, 3),
     DEF(C_nmf, 13), DEF(C_nnls, 5), DEF(C_knn_density, 3), DEF(C_dist, 2), DEF(C_silhouette, 4),
     DEF(C_kmeans, 6), DEF(C_medians, 3), DEF(C_gather, 5), DEF(C_mu, 7),
-    DEF(C_simd, 2), DEF(C_seeds, 2), DEF(C_gauss, 2), {NULL, NULL, 0}};
+    DEF(C_simd, 2), DEF(C_seeds, 2), DEF(C_gauss, 2),
+    DEF(C_field_neighbours, 4), DEF(C_field_operators, 8), DEF(C_field_gradient, 6),
+    DEF(C_field_components, 3), {NULL, NULL, 0}};
 
 void attribute_visible R_init_cNMFx(DllInfo *dll) {
     R_registerRoutines(dll, NULL, calls, NULL, NULL);
