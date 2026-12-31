@@ -196,6 +196,45 @@ directions in a plane already have a mean absolute cosine of `2 / pi`, about
 | `snr_min`, `min_region` | 2, 60 | A point joins a region at this signal-to-noise ratio; a region needs this many points. Under pure noise a point still passes 2 with probability `exp(-2)`, so regions form by chance and the held-out test, not the region count, is the claim. |
 | `coherence` | `"leave_one_out"` | A member is part of the field, so comparing it with the whole field counts its own contribution twice. |
 
+## What else lies inside a structure a marker panel marks out?
+
+`activity_niche()` marks the places where a set of markers is densest, grows
+them into foci, and asks which other panels read higher inside than outside.
+The arithmetic is a mean difference and is standard; the function is the
+bookkeeping around it, because each of these five checks has turned a
+published-looking result into an artefact of the reading.
+
+```r
+nz <- activity_niche(log_counts, mask = tls_scaffold,
+                     panels = list(germinal_centre = gc_genes, plasma = plasma_genes),
+                     coords = coords, covariates = compartment_shares,
+                     reference = list(proliferation = cycle_genes),
+                     positive = list(x = lymph_node, coords = node_coords,
+                                     expect = "germinal_centre"))
+nz$panels      # per panel: the pooled difference and the largest single focus, each with a p
+nz$diagnostic  # how much of the reference compartment the mask actually holds
+nz$power       # whether the reading detected the thing where the answer is known
+```
+
+| Check | What it stops |
+|---|---|
+| Held-out panels | A gene that sets the threshold cannot be read against it; any overlap is an error unless `allow_shared` is set. |
+| A positive control | A panel that reads nothing here is not absent until the same code, null included, has detected it where the answer is known. |
+| What kind of mask it is | Selecting on a lineage's abundance finds where that lineage is densest, which need not hold its substructure. `reference` reports how much of a compartment the mask holds against what its own size would give by chance; a ratio near one means the mask is not selecting it. |
+| Both arms | Residualising on compartment shares answers a different question, activity per unit of composition. Where a compartment saturates a share, the control removes the signal with it and the arms differ in sign, so both are always returned. |
+| A per-focus statistic | One reacting focus among twenty is a twentieth of a pooled mean. The pooled mean and the largest single focus each get their own p, because they answer different claims. |
+
+The null is a surrogate of the mask score with the same marginal distribution
+and the same spatial correlation, thresholded and grown by the same rule, so a
+replicate has foci of comparable size and shape somewhere else. A rigid shift
+will not serve, for the reason given above.
+
+| Setting | Default | Note |
+|---|---|---|
+| `quantile`, `min_focus` | 0.9, 10 | The score quantile a point has to pass, and the smallest focus kept. |
+| `adjacency` | the sixth nearest point, plus 5% | Grows the foci, as in `activity_field()`. |
+| `replicates`, `alpha` | 200, 0.05 | Surrogates of the mask score, and the level the positive control has to clear. A control costs another `replicates`. |
+
 ## Could a change of state explain a change of abundance?
 
 Cells are classified by expression and then counted. If a disease changes the
