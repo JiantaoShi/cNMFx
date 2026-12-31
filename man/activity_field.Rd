@@ -117,7 +117,12 @@ built from the discovery half alone and frozen; and the frozen field is then
 tested once on the held-out pairs inside each region, by regressing the
 observed difference in score on the difference the field predicts. Pass
 \code{gradient} built with \code{use} yourself to control the split, or leave it out
-and the split is made here.
+and the split is made here. The row scale of \code{x}, of \code{score} and of
+\code{covariates} is fitted on the discovery half and applied to both, so no
+held-out point takes part in its own standardisation. Before version 0.7.1
+it was fitted on every point, which leaked the held-out half into the
+discovery scores; it moves the held-out accuracy by about 0.001 in median
+over a dozen Visium sections, but the half was then not strictly held out.
 
 Three nulls answer three different questions and are not interchangeable.
 \code{surrogate_members} replaces each member's map by a surrogate of itself: its

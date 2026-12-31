@@ -162,7 +162,10 @@ test_that("activity_field computes what the analysis script computes", {
     k <- which(dd > 0 & dd <= 250, arr.ind = TRUE)
     list(i = k[, 1], j = k[, 2])
   })
-  rms <- function(M) { s <- sqrt(rowMeans(M^2)); s[s == 0 | !is.finite(s)] <- 1; M / s }
+  # The scale is fitted on the discovery half and applied to both, as the
+  # analysis script does, so no held-out point standardises itself.
+  rms <- function(M) { s <- sqrt(rowMeans(M[, D, drop = FALSE]^2))
+    s[s == 0 | !is.finite(s)] <- 1; M / s }
   Zp <- rms(d$x)
   Za <- as.numeric(rms(matrix(crossprod(w, d$x), 1, n)))
   sh2 <- w^2 / sum(w^2); o <- order(-sh2)
@@ -253,4 +256,35 @@ test_that("a lattice-aware shift matches a usable share of the points", {
   hit <- vapply(seq_len(40), function(i) mean(!is.na(cNMFx:::field_shift(xy))), 0)
   expect_true(all(hit > 0.2))
   expect_gt(median(hit), 0.4)
+})
+
+test_that("the row scale is fitted on the discovery half, not on every point", {
+  # A held-out point must not take part in the number it is divided by. Make
+  # the two halves differ in scale and the two conventions part company.
+  set.seed(4)
+  g <- expand.grid(x = 1:24, y = 1:24)
+  op <- activity_gradient(g, radius = 3, use = rep(c(TRUE, FALSE), length.out = nrow(g)))
+  D <- op$used
+  m <- matrix(rnorm(6 * nrow(g)), nrow = 6,
+              dimnames = list(paste0("f", 1:6), NULL))
+  m[, !D] <- m[, !D] * 8                       # the held-out half is far wider
+
+  fitted_on_D <- cNMFx:::unit_rms(m, D)
+  fitted_on_all <- cNMFx:::unit_rms(m)
+  expect_equal(unname(sqrt(rowMeans(fitted_on_D[, D, drop = FALSE]^2))), rep(1, 6))
+  expect_false(isTRUE(all.equal(fitted_on_D, fitted_on_all)))
+  # The scale a point is divided by must not move when another point's value does.
+  m2 <- m; m2[, !D] <- m2[, !D] * 3
+  expect_equal(cNMFx:::unit_rms(m, D)[, D], cNMFx:::unit_rms(m2, D)[, D])
+  expect_false(isTRUE(all.equal(cNMFx:::unit_rms(m)[, D], cNMFx:::unit_rms(m2)[, D])))
+
+  # And activity_field() uses the discovery-half scale, so a change confined to
+  # the held-out half cannot move the frozen field.
+  lo <- matrix(c(1, 1, 1, 0, 0, 0), ncol = 1, dimnames = list(rownames(m), "L1"))
+  f1 <- activity_field(m, lo, gradient = op, nulls = "none", member_range = c(2L, 6L),
+                       min_region = 10L, min_pairs = 10L, verbose = FALSE)
+  f2 <- activity_field(m2, lo, gradient = op, nulls = "none", member_range = c(2L, 6L),
+                       min_region = 10L, min_pairs = 10L, verbose = FALSE)
+  expect_equal(f1$field$L1$ux, f2$field$L1$ux)
+  expect_equal(f1$field$L1$snr, f2$field$L1$snr)
 })

@@ -135,7 +135,12 @@ print.activity_gradient <- function(x, ...) {
 #' tested once on the held-out pairs inside each region, by regressing the
 #' observed difference in score on the difference the field predicts. Pass
 #' `gradient` built with `use` yourself to control the split, or leave it out
-#' and the split is made here.
+#' and the split is made here. The row scale of `x`, of `score` and of
+#' `covariates` is fitted on the discovery half and applied to both, so no
+#' held-out point takes part in its own standardisation. Before version 0.7.1
+#' it was fitted on every point, which leaked the held-out half into the
+#' discovery scores; it moves the held-out accuracy by about 0.001 in median
+#' over a dozen Visium sections, but the half was then not strictly held out.
 #'
 #' Three nulls answer three different questions and are not interchangeable.
 #' `surrogate_members` replaces each member's map by a surrogate of itself: its
@@ -243,8 +248,8 @@ activity_field <- function(x, loading, gradient = NULL, coords = NULL,
   axes <- intersect(colnames(loading), rownames(score))
   if (!length(axes)) stop("`score` and `loading` name no axis in common", call. = FALSE)
 
-  xs <- t(unit_rms(x[keep, , drop = FALSE]))     # points x features, for the gradient
-  sc <- unit_rms(score[axes, , drop = FALSE])
+  xs <- t(unit_rms(x[keep, , drop = FALSE], D))  # points x features, for the gradient
+  sc <- unit_rms(score[axes, , drop = FALSE], D)
 
   pairs <- field_pairs(gradient, H, pair_radius)
   if (nrow(pairs) < min_pairs)
@@ -257,7 +262,7 @@ activity_field <- function(x, loading, gradient = NULL, coords = NULL,
     covariates <- as.matrix(covariates)
     if (ncol(covariates) != n) stop("`covariates` must have one column per point", call. = FALSE)
     covariates <- covariates[apply(covariates, 1L, stats::sd) > 0, , drop = FALSE]
-    comp <- if (nrow(covariates)) field_leading(gradient, t(unit_rms(covariates))) else NULL
+    comp <- if (nrow(covariates)) field_leading(gradient, t(unit_rms(covariates, D))) else NULL
   }
 
   out <- lapply(axes, function(a) {
@@ -386,8 +391,16 @@ field_pairs <- function(gradient, H, radius = NULL) {
 
 mean_or_na <- function(v) if (all(is.na(v))) NA_real_ else mean(v, na.rm = TRUE)
 
-unit_rms <- function(m) {
-  s <- sqrt(rowMeans(m^2))
+# Rows scaled to unit root mean square. `use` is what keeps the held-out half
+# out of its own standardisation: the scale is fitted on those points alone and
+# applied to all of them, so a held-out point contributes nothing to the number
+# it is later divided by. Fitting on every point leaks the held-out half into
+# the discovery scores. It moves the held-out accuracy little, by about 0.001
+# in median over a dozen Visium sections, but the half is then not strictly
+# held out, which is the whole claim the test rests on.
+unit_rms <- function(m, use = NULL) {
+  f <- if (is.null(use)) m else m[, use, drop = FALSE]
+  s <- sqrt(rowMeans(f^2))
   s[!is.finite(s) | s == 0] <- 1
   m / s
 }
